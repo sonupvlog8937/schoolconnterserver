@@ -108,7 +108,7 @@ const teacherProfileSchema = new mongoose.Schema(
     },
     resumeTemplate: {
       type: String,
-      enum: ['classic', 'modern', 'minimal'],
+      enum: ['classic', 'modern', 'executive', 'minimal'],
       default: 'classic',
     },
     resume: {

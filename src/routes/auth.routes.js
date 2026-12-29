@@ -27,13 +27,18 @@ router.post(
       entityType: 'user',
       entityId: result.user._id,
     });
+    const isMobile = req.headers['x-client-platform'] === 'mobile';
     return sendSuccess(res, {
       status: 201,
       message:
         result.user.accountStatus === 'active'
           ? 'Teacher account created and activated for free!'
           : 'Teacher account created. Please complete registration payment to activate.',
-      data: { ...result, accessToken: tokens.accessToken },
+      data: {
+        ...result,
+        accessToken: tokens.accessToken,
+        ...(isMobile ? { refreshToken: tokens.refreshToken } : {}),
+      },
     });
   })
 );
@@ -55,13 +60,18 @@ router.post(
       entityType: 'school',
       entityId: result.school._id,
     });
+    const isMobile = req.headers['x-client-platform'] === 'mobile';
     return sendSuccess(res, {
       status: 201,
       message:
         result.user.accountStatus === 'active'
           ? 'School account created for free and submitted for Admin verification.'
           : 'School account created. Complete registration payment to activate your portal and submit for Admin verification.',
-      data: { ...result, accessToken: tokens.accessToken },
+      data: {
+        ...result,
+        accessToken: tokens.accessToken,
+        ...(isMobile ? { refreshToken: tokens.refreshToken } : {}),
+      },
     });
   })
 );
@@ -84,10 +94,12 @@ router.post(
         entityType: 'user',
         entityId: result.user._id,
       });
+      const isMobile = req.headers['x-client-platform'] === 'mobile';
       return sendSuccess(res, {
         message: 'Login successful',
         data: {
           accessToken: result.accessToken,
+          ...(isMobile ? { refreshToken: result.refreshToken } : {}),
           user: result.user,
           teacherProfile: result.teacherProfile,
           school: result.school,
@@ -113,9 +125,14 @@ router.post(
     const incoming = req.cookies?.sci_refresh || req.body?.refreshToken;
     const result = await authService.refreshAccessToken(incoming, req.headers['user-agent']);
     setRefreshCookie(res, result.refreshToken);
+    const isMobile = req.headers['x-client-platform'] === 'mobile';
     return sendSuccess(res, {
       message: 'Token refreshed',
-      data: { accessToken: result.accessToken, user: result.user },
+      data: {
+        accessToken: result.accessToken,
+        ...(isMobile ? { refreshToken: result.refreshToken } : {}),
+        user: result.user,
+      },
     });
   })
 );

@@ -1,6 +1,7 @@
 const router = require('express').Router();
-const { School, TeacherProfile, Job, Post, SearchHistory } = require('../models');
+const { School, TeacherProfile, Job, Post, SearchHistory, SavedJob, JobApplication } = require('../models');
 const { optionalAuth, authenticate } = require('../middlewares/auth.middleware');
+const { calculateMatchScore } = require('../services/matching.service');
 const {
   escapeRegex,
   buildMultiTokenAndFilter,
@@ -150,7 +151,14 @@ router.get(
     if (subjectRx) jobBase.subject = subjectRx;
     if (posRx) jobBase.position = posRx;
     if (jobTypeRx) jobBase.jobType = jobTypeRx;
-    if (filters.minSalary > 0) jobBase.salaryMax = { $gte: filters.minSalary };
+    if (filters.minSalary > 0) {
+      jobBase.$or = [
+        { salaryPeriod: { $ne: 'annual' }, salaryMax: { $gte: filters.minSalary } },
+        { salaryPeriod: { $ne: 'annual' }, salaryMax: { $in: [0, null] }, salaryMin: { $gte: filters.minSalary } },
+        { salaryPeriod: 'annual', salaryMax: { $gte: filters.minSalary * 12 } },
+        { salaryPeriod: 'annual', salaryMax: { $in: [0, null] }, salaryMin: { $gte: filters.minSalary * 12 } },
+      ];
+    }
     if (filters.minExperience !== null && Number.isFinite(filters.minExperience)) {
       jobBase.experienceMax = { $gte: filters.minExperience };
     }
@@ -323,6 +331,31 @@ router.get(
       }).catch(() => {});
     }
 
+    // Enrich jobs with live match score, saved flag & application status for authenticated teachers
+    let enrichedJobs = jobs;
+    if (req.user && jobs.length > 0) {
+      const jobIds = jobs.map((j) => j._id);
+      const [savedDocs, appliedDocs, teacherDoc] = await Promise.all([
+        SavedJob.find({ userId: req.user._id, jobId: { $in: jobIds } }).select('jobId'),
+        JobApplication.find({ userId: req.user._id, jobId: { $in: jobIds } }).select('jobId status'),
+        TeacherProfile.findOne({ userId: req.user._id }),
+      ]);
+      const savedSet = new Set(savedDocs.map((s) => String(s.jobId)));
+      const appMap = new Map(appliedDocs.map((a) => [String(a.jobId), a.status]));
+      enrichedJobs = jobs.map((j) => {
+        const plain = j.toObject ? j.toObject() : j;
+        const match = teacherDoc ? calculateMatchScore(teacherDoc, plain) : null;
+        return {
+          ...plain,
+          isSaved: savedSet.has(String(plain._id)),
+          applicationStatus: appMap.get(String(plain._id)) || null,
+          matchScore: match ? match.score : null,
+          matchReasons: match ? match.reasons : [],
+          matchMissingSkills: match ? match.missingSkills : [],
+        };
+      });
+    }
+
     return sendSuccess(res, {
       data: {
         query: q,
@@ -332,7 +365,7 @@ router.get(
         appliedFilters: filters,
         schools: schools.map((s) => (s.toPublicJSON ? s.toPublicJSON() : s)),
         teachers: teachers.map((t) => (t.toPublicJSON ? t.toPublicJSON() : t)),
-        jobs,
+        jobs: enrichedJobs,
         posts,
       },
     });

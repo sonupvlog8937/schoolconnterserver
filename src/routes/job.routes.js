@@ -22,13 +22,38 @@ function toMonthly(val, period = 'monthly') {
   return period === 'annual' ? Math.round(n / 12) : Math.round(n);
 }
 
+const ALERT_SUBJECT_ALIAS = {
+  math: 'mathematics',
+  maths: 'mathematics',
+  phy: 'physics',
+  chem: 'chemistry',
+  bio: 'biology',
+  eng: 'english',
+  sci: 'science',
+  cs: 'computer science',
+  sst: 'social science',
+  eco: 'economics',
+  acc: 'accountancy',
+};
+
 function matchesJobAlert(alert, job) {
   if (!alert || alert.isActive === false) return false;
   const norm = (s = '') => String(s).toLowerCase().trim();
+  const canon = (s = '') => ALERT_SUBJECT_ALIAS[norm(s)] || norm(s);
 
   if (alert.subject) {
     const sub = norm(alert.subject);
-    if (!norm(job.subject).includes(sub) && !norm(job.title).includes(sub)) return false;
+    const subCanon = canon(alert.subject);
+    const jobSub = norm(job.subject);
+    const jobSubCanon = canon(job.subject);
+    const jobTitle = norm(job.title);
+    const matched =
+      jobSub.includes(sub) ||
+      jobSubCanon.includes(subCanon) ||
+      subCanon.includes(jobSubCanon) ||
+      jobTitle.includes(sub) ||
+      jobTitle.includes(subCanon);
+    if (!matched) return false;
   }
   if (alert.category) {
     const cat = norm(alert.category);

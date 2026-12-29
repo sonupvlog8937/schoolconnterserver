@@ -5,6 +5,47 @@ function normalizeToken(s = '') {
   return String(s).toLowerCase().trim();
 }
 
+const SUBJECT_CANONICAL_MAP = {
+  math: 'mathematics',
+  maths: 'mathematics',
+  ganit: 'mathematics',
+  phy: 'physics',
+  chem: 'chemistry',
+  bio: 'biology',
+  eng: 'english',
+  sci: 'science',
+  cs: 'computer science',
+  comp: 'computer science',
+  computer: 'computer science',
+  it: 'computer science',
+  sst: 'social science',
+  'social studies': 'social science',
+  geo: 'geography',
+  hist: 'history',
+  eco: 'economics',
+  acc: 'accountancy',
+  accounts: 'accountancy',
+  pe: 'physical education',
+  'phys ed': 'physical education',
+};
+
+function canonicalSubject(raw = '') {
+  const tok = normalizeToken(raw);
+  return SUBJECT_CANONICAL_MAP[tok] || tok;
+}
+
+function subjectsAlign(teacherSub, jobSub, jobTitle = '') {
+  const tCanon = canonicalSubject(teacherSub);
+  const jCanon = canonicalSubject(jobSub);
+  const tRaw = normalizeToken(teacherSub);
+  const jRaw = normalizeToken(jobSub);
+  if (!tCanon || (!jCanon && !jobTitle)) return false;
+  if (jCanon && (tCanon === jCanon || jCanon.includes(tCanon) || tCanon.includes(jCanon))) return true;
+  if (jRaw && (jRaw.includes(tRaw) || tRaw.includes(jRaw))) return true;
+  if (jobTitle && (jobTitle.includes(tCanon) || jobTitle.includes(tRaw))) return true;
+  return false;
+}
+
 function toMonthlySalary(amount, period = 'monthly') {
   const n = Number(amount || 0);
   if (!Number.isFinite(n) || n <= 0) return 0;
@@ -26,14 +67,14 @@ function calculateMatchScore(teacher, job) {
   const reasons = [];
   const missingSkills = [];
 
-  // 1. Subject alignment (35 pts)
+  // 1. Subject alignment (35 pts) — synonym-aware (e.g. Maths <-> Mathematics, CS <-> Computer Science)
   let subjectScore = 0;
   const teacherSubjects = (teacher.subjects || []).map(normalizeToken).filter(Boolean);
   const jobSubject = normalizeToken(job.subject);
   const jobTitle = normalizeToken(job.title);
   if (
     jobSubject &&
-    teacherSubjects.some((s) => jobSubject.includes(s) || s.includes(jobSubject) || jobTitle.includes(s))
+    teacherSubjects.some((s) => subjectsAlign(s, jobSubject, jobTitle))
   ) {
     subjectScore = 35;
     reasons.push(`Strong subject match (${job.subject})`);
@@ -137,13 +178,21 @@ function calculateMatchScore(teacher, job) {
     reasons.push(textReason);
   }
 
-  // 5. Salary compatibility (10 pts) — normalize annual salary to monthly
+  // 5. Salary compatibility (10 pts) — normalize annual salary to monthly with graduated credit
   let salaryScore = 0;
   const jobMonthlyMax = toMonthlySalary(job.salaryMax || job.salaryMin, job.salaryPeriod);
   const teacherMin = Number(teacher.preferredSalaryMin || 0);
   if (!teacherMin || !jobMonthlyMax || jobMonthlyMax >= teacherMin) {
     salaryScore = 10;
     if (jobMonthlyMax && teacherMin) reasons.push('Salary meets expectation');
+  } else {
+    const ratio = jobMonthlyMax / teacherMin;
+    if (ratio >= 0.85) {
+      salaryScore = 6;
+      reasons.push('Salary close to expectation');
+    } else if (ratio >= 0.72) {
+      salaryScore = 3;
+    }
   }
 
   // 6. Required skills gap analysis

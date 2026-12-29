@@ -1635,3 +1635,78 @@ test('28. Typo-tolerant fuzzy & related search across all endpoints', async () =
       related.body.data.jobs.length > 0
   );
 });
+
+test('29. Synonym-aware matching, graduated salary scoring, executive template & enriched global search', async () => {
+  const { calculateMatchScore } = require('../src/services/matching.service');
+
+  // "Maths" alias aligns with "Mathematics" job + graduated salary score (within 15%)
+  const res = calculateMatchScore(
+    {
+      subjects: ['Maths', 'CS'],
+      highestQualification: 'M.Sc.',
+      teachingQualification: 'B.Ed',
+      totalExperienceYears: 4,
+      city: 'Patna',
+      state: 'Bihar',
+      preferredSalaryMin: 40000,
+    },
+    {
+      title: 'PGT Mathematics Teacher',
+      subject: 'Mathematics',
+      requiredQualification: 'M.Sc. + B.Ed',
+      experienceMin: 2,
+      experienceMax: 6,
+      city: 'Patna',
+      state: 'Bihar',
+      salaryMin: 32000,
+      salaryMax: 36000, // 90% of 40000 -> graduated 6 pts
+      salaryPeriod: 'monthly',
+    }
+  );
+  assert.equal(res.breakdown.subject, 35);
+  assert.equal(res.breakdown.salary, 6);
+  assert.ok(res.reasons.some((r) => /salary close/i.test(r)));
+
+  // Executive resume template accepted on TeacherProfile
+  const tplRes = await request(app)
+    .put('/api/v1/teachers/my-profile')
+    .set('Authorization', `Bearer ${teacherToken}`)
+    .send({ resumeTemplate: 'executive' });
+  assert.equal(tplRes.status, 200);
+  assert.equal(tplRes.body.data.profile.resumeTemplate, 'executive');
+
+  // Authenticated /search enriches jobs with matchScore & isSaved
+  const authSearch = await request(app)
+    .get('/api/v1/search?q=Patna')
+    .set('Authorization', `Bearer ${teacherToken}`);
+  assert.equal(authSearch.status, 200);
+  if (authSearch.body.data.jobs.length > 0) {
+    assert.equal(typeof authSearch.body.data.jobs[0].matchScore, 'number');
+    assert.equal(typeof authSearch.body.data.jobs[0].isSaved, 'boolean');
+  }
+});
+
+test('30. Mobile client auth returns refreshToken & rotates it while web keeps refreshToken cookie-only', async () => {
+  const webLogin = await request(app)
+    .post('/api/v1/auth/login')
+    .send({ email: 'amit.raj.test@example.com', password: 'Password@123' });
+  assert.equal(webLogin.status, 200);
+  assert.ok(webLogin.body.data.accessToken);
+  assert.equal(webLogin.body.data.refreshToken, undefined);
+
+  const mobileLogin = await request(app)
+    .post('/api/v1/auth/login')
+    .set('x-client-platform', 'mobile')
+    .send({ email: 'amit.raj.test@example.com', password: 'Password@123' });
+  assert.equal(mobileLogin.status, 200);
+  assert.ok(mobileLogin.body.data.accessToken);
+  assert.ok(mobileLogin.body.data.refreshToken);
+
+  const mobileRefresh = await request(app)
+    .post('/api/v1/auth/refresh')
+    .set('x-client-platform', 'mobile')
+    .send({ refreshToken: mobileLogin.body.data.refreshToken });
+  assert.equal(mobileRefresh.status, 200);
+  assert.ok(mobileRefresh.body.data.accessToken);
+  assert.ok(mobileRefresh.body.data.refreshToken);
+});
