@@ -143,13 +143,13 @@ async function registerTeacher(data, ipAddress = '') {
 
   await sendTemplatedEmail('emailVerification', user.email, {
     name: user.fullName,
-    verifyUrl: `${env.clientUrl}/verify-email?token=${verifyToken}`,
+    verifyUrl: `${env.emailBaseUrl}/verify-email?token=${verifyToken}`,
   });
   if (isFree) {
     await sendTemplatedEmail('teacherWelcome', user.email, {
       name: user.fullName,
       teacherId,
-      dashboardUrl: `${env.clientUrl}/teacher/dashboard`,
+      dashboardUrl: `${env.emailBaseUrl}/teacher/dashboard`,
     });
   }
 
@@ -299,12 +299,12 @@ async function registerSchool(data, ipAddress = '') {
 
   await sendTemplatedEmail('emailVerification', user.email, {
     name: school.name,
-    verifyUrl: `${env.clientUrl}/verify-email?token=${verifyToken}`,
+    verifyUrl: `${env.emailBaseUrl}/verify-email?token=${verifyToken}`,
   });
   if (isFree) {
     await sendTemplatedEmail('schoolWelcome', user.email, {
       schoolName: school.name,
-      dashboardUrl: `${env.clientUrl}/school/dashboard`,
+      dashboardUrl: `${env.emailBaseUrl}/school/dashboard`,
     });
   }
 
@@ -456,7 +456,7 @@ async function forgotPassword(email) {
 
   await sendTemplatedEmail('passwordReset', user.email, {
     name: user.fullName,
-    resetUrl: `${env.clientUrl}/reset-password?token=${token}`,
+    resetUrl: `${env.emailBaseUrl}/reset-password?token=${token}`,
   });
 
   return { sent: true, devResetToken: env.isProd ? undefined : token };

@@ -120,7 +120,7 @@ router.patch(
           schoolName: school.name,
           status: isApproved ? 'verified' : 'rejected',
           remarks,
-          dashboardUrl: `${env.clientUrl}/school/dashboard`,
+          dashboardUrl: `${env.emailBaseUrl}/school/dashboard`,
         },
       });
     }

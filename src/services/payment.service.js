@@ -406,7 +406,7 @@ async function activateAccountAfterPayment(payment) {
     await sendTemplatedEmail('teacherWelcome', user.email, {
       name: user.fullName,
       teacherId: teacherId || 'SCI-PENDING',
-      dashboardUrl: `${env.clientUrl}/teacher/dashboard`,
+      dashboardUrl: `${env.emailBaseUrl}/teacher/dashboard`,
     });
   } else if (user.role === ROLES.SCHOOL_ADMIN) {
     school = await School.findOne({ ownerUserId: user._id });
@@ -439,7 +439,7 @@ async function activateAccountAfterPayment(payment) {
 
       await sendTemplatedEmail('schoolWelcome', user.email, {
         schoolName: school.name,
-        dashboardUrl: `${env.clientUrl}/school/dashboard`,
+        dashboardUrl: `${env.emailBaseUrl}/school/dashboard`,
       });
     }
   }
@@ -462,7 +462,7 @@ async function activateAccountAfterPayment(payment) {
           ? 'Teacher One-Time Registration'
           : 'School One-Time Registration',
       orderId: payment.razorpayOrderId,
-      dashboardUrl: `${env.clientUrl}${user.role === ROLES.TEACHER ? '/teacher/dashboard' : '/school/dashboard/payments'}`,
+      dashboardUrl: `${env.emailBaseUrl}${user.role === ROLES.TEACHER ? '/teacher/dashboard' : '/school/dashboard/payments'}`,
     },
   });
 

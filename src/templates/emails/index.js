@@ -1,3 +1,26 @@
+const env = require('../../config/env');
+
+const SITE_URL = (env.emailBaseUrl || 'https://teacherbazaar.in').replace(/\/+$/, '');
+const LOCAL_OR_LEGACY_ORIGIN_RE =
+  /^https?:\/\/(?:localhost|127\.0\.0\.1)(?::\d+)?(?:\/.*)?$|^https?:\/\/(?:www\.)?schoolconnectindia\.com(?:\/.*)?$/i;
+
+function resolveSiteUrl(rawUrl, fallbackPath = '/') {
+  const base = (env.emailBaseUrl || SITE_URL).replace(/\/+$/, '');
+  if (!rawUrl || typeof rawUrl !== 'string') return `${base}${fallbackPath}`;
+  const trimmed = rawUrl.trim();
+  if (!trimmed) return `${base}${fallbackPath}`;
+  if (trimmed.startsWith('/')) return `${base}${trimmed}`;
+  if (LOCAL_OR_LEGACY_ORIGIN_RE.test(trimmed)) {
+    try {
+      const parsed = new URL(trimmed);
+      return `${base}${parsed.pathname}${parsed.search}${parsed.hash}`;
+    } catch {
+      return `${base}${fallbackPath}`;
+    }
+  }
+  return trimmed;
+}
+
 function escapeHtml(str = '') {
   return String(str)
     .replace(/&/g, '&amp;')
@@ -7,6 +30,8 @@ function escapeHtml(str = '') {
 }
 
 function wrapEmail({ title, preview = '', bodyHtml, ctaLabel, ctaUrl }) {
+  const siteUrl = (env.emailBaseUrl || SITE_URL).replace(/\/+$/, '');
+  const finalCtaUrl = ctaUrl ? resolveSiteUrl(ctaUrl) : '';
   return `<!DOCTYPE html>
 <html lang="en">
 <head>
@@ -22,7 +47,7 @@ function wrapEmail({ title, preview = '', bodyHtml, ctaLabel, ctaUrl }) {
         <table width="100%" cellpadding="0" cellspacing="0" style="max-width:600px;background:#ffffff;border-radius:12px;overflow:hidden;border:1px solid #e2e8f0;">
           <tr>
             <td style="background:#0a66c2;padding:20px 28px;color:#ffffff;">
-              <h1 style="margin:0;font-size:20px;font-weight:700;letter-spacing:-0.2px;">TeacherBazaar</h1>
+              <h1 style="margin:0;font-size:20px;font-weight:700;letter-spacing:-0.2px;"><a href="${escapeHtml(siteUrl)}" style="color:#ffffff;text-decoration:none;">TeacherBazaar</a></h1>
               <p style="margin:4px 0 0;font-size:12px;opacity:0.9;">India's Dedicated School &amp; Teacher Recruitment Network</p>
             </td>
           </tr>
@@ -31,15 +56,15 @@ function wrapEmail({ title, preview = '', bodyHtml, ctaLabel, ctaUrl }) {
               <h2 style="margin:0 0 12px;font-size:18px;color:#0f172a;">${escapeHtml(title)}</h2>
               <div style="font-size:14px;line-height:1.65;color:#334155;">${bodyHtml}</div>
               ${
-                ctaLabel && ctaUrl
-                  ? `<div style="margin-top:24px;"><a href="${escapeHtml(ctaUrl)}" style="display:inline-block;background:#0a66c2;color:#ffffff;text-decoration:none;font-weight:600;font-size:14px;padding:12px 22px;border-radius:8px;">${escapeHtml(ctaLabel)}</a></div>`
+                ctaLabel && finalCtaUrl
+                  ? `<div style="margin-top:24px;"><a href="${escapeHtml(finalCtaUrl)}" style="display:inline-block;background:#0a66c2;color:#ffffff;text-decoration:none;font-weight:600;font-size:14px;padding:12px 22px;border-radius:8px;">${escapeHtml(ctaLabel)}</a></div><p style="margin:12px 0 0;font-size:12px;color:#64748b;word-break:break-all;">Or open: <a href="${escapeHtml(finalCtaUrl)}" style="color:#0a66c2;text-decoration:none;">${escapeHtml(finalCtaUrl)}</a></p>`
                   : ''
               }
             </td>
           </tr>
           <tr>
             <td style="background:#f8fafc;padding:16px 28px;border-top:1px solid #e2e8f0;font-size:12px;color:#64748b;">
-              © ${new Date().getFullYear()} TeacherBazaar · Connecting Verified Schools &amp; Educators Across India
+              © ${new Date().getFullYear()} TeacherBazaar · <a href="${escapeHtml(siteUrl)}" style="color:#0a66c2;text-decoration:none;">teacherbazaar.in</a> · <a href="mailto:support@teacherbazaar.in" style="color:#64748b;text-decoration:none;">support@teacherbazaar.in</a>
             </td>
           </tr>
         </table>

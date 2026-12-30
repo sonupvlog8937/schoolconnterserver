@@ -52,7 +52,7 @@ async function sendDeadlineReminders() {
           jobTitle: job.title,
           schoolName: job.schoolId?.name || 'School',
           deadline: new Date(job.deadline).toLocaleDateString('en-IN'),
-          jobUrl: `${env.clientUrl}/jobs/${job.slug}`,
+          jobUrl: `${env.emailBaseUrl}/jobs/${job.slug}`,
         },
       });
     }

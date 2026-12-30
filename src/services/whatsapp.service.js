@@ -16,7 +16,7 @@ async function sendWhatsappNotification({ to, title, message, link = '' }) {
     return { sent: false, mode: 'skipped', reason: 'Invalid WhatsApp phone number' };
   }
 
-  const bodyText = `*${title}*\n${message}${link ? `\n${env.clientUrl}${link.startsWith('/') ? link : `/${link}`}` : ''}`;
+  const bodyText = `*${title}*\n${message}${link ? `\n${env.emailBaseUrl}${link.startsWith('/') ? link : `/${link}`}` : ''}`;
   const entry = {
     to: normalized,
     title,

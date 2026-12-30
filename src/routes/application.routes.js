@@ -129,7 +129,7 @@ router.post(
             jobTitle: job.title,
             teacherName: teacher.fullName,
             matchScore: match.score,
-            atsUrl: `${env.clientUrl}/school/dashboard/applicants?jobId=${job._id}`,
+            atsUrl: `${env.emailBaseUrl}/school/dashboard/applicants?jobId=${job._id}`,
           },
         })
       )
@@ -218,7 +218,7 @@ router.post(
         jobTitle: job.title,
         location: `${job.city}, ${job.state}`,
         message: invite.message,
-        jobUrl: `${env.clientUrl}/jobs/${job.slug}`,
+        jobUrl: `${env.emailBaseUrl}/jobs/${job.slug}`,
       },
     });
 
@@ -441,7 +441,7 @@ router.patch(
         jobTitle: app.jobId?.title || 'Teaching Position',
         statusLabel: STATUS_LABELS[status] || status,
         note,
-        applicationsUrl: `${env.clientUrl}/teacher/dashboard/applications`,
+        applicationsUrl: `${env.emailBaseUrl}/teacher/dashboard/applications`,
       },
     });
 
@@ -524,7 +524,7 @@ router.post(
         mode,
         locationOrLink,
         instructions,
-        applicationsUrl: `${env.clientUrl}/teacher/dashboard/applications`,
+        applicationsUrl: `${env.emailBaseUrl}/teacher/dashboard/applications`,
       },
     });
 
@@ -647,7 +647,7 @@ router.post(
         salaryOffered: salaryNum,
         joiningDate: joinDt.toLocaleDateString('en-IN'),
         offerReference,
-        applicationsUrl: `${env.clientUrl}/teacher/dashboard/applications`,
+        applicationsUrl: `${env.emailBaseUrl}/teacher/dashboard/applications`,
       },
     });
 

@@ -97,12 +97,25 @@ function parseNonNegativeNumber(value, fallback = 0) {
   return Number.isFinite(num) && num >= 0 ? num : fallback;
 }
 
+function resolveEmailBaseUrl(sourceEnv = process.env) {
+  const explicit = sourceEnv.EMAIL_BASE_URL || sourceEnv.PUBLIC_SITE_URL;
+  if (explicit && String(explicit).trim()) {
+    return String(explicit).trim().replace(/\/+$/, '');
+  }
+  const client = sourceEnv.CLIENT_URL ? String(sourceEnv.CLIENT_URL).trim() : '';
+  if (client && !/^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?(\/|$)/i.test(client)) {
+    return client.replace(/\/+$/, '');
+  }
+  return 'https://teacherbazaar.in';
+}
+
 const env = {
   nodeEnv: NODE_ENV,
   isProd,
   isTest: NODE_ENV === 'test',
   port: Number(process.env.PORT || 5000),
   clientUrl: process.env.CLIENT_URL || (isProd ? '' : 'http://localhost:5173'),
+  emailBaseUrl: resolveEmailBaseUrl(process.env),
   publicApiUrl: process.env.PUBLIC_API_URL || (isProd ? '' : `http://localhost:${process.env.PORT || 5000}`),
   cookieSecure: process.env.COOKIE_SECURE === 'true' || isProd,
 

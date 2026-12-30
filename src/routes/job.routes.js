@@ -647,7 +647,7 @@ router.post(
                       jobTitle: job.title,
                       schoolName: school.name,
                       location: `${job.city}, ${job.state}`,
-                      jobUrl: `${env.clientUrl}/jobs/${job.slug}`,
+                      jobUrl: `${env.emailBaseUrl}/jobs/${job.slug}`,
                     }
                   : null,
             })
