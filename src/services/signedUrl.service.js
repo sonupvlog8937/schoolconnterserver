@@ -6,7 +6,7 @@ const { ROLES } = require('../constants/roles');
 
 const PRIVATE_UPLOAD_DIR = path.resolve(__dirname, '../../uploads_private');
 
-const PUBLIC_FOLDERS = new Set(['images', 'avatars', 'covers', 'school_logos', 'posts', 'demo_videos', 'general']);
+const PUBLIC_FOLDERS = new Set(['images', 'avatars', 'covers', 'teacher_covers', 'school_banners', 'school_logos', 'posts', 'demo_videos', 'sliders', 'general']);
 const PRIVATE_FOLDERS = new Set(['resumes', 'certificates', 'verification_docs', 'messages', 'documents']);
 
 function createSignedToken({ docId, expiresAt }) {

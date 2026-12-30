@@ -1,6 +1,15 @@
 const { z } = require('zod');
 const { JOB_CATEGORIES, JOB_TYPES } = require('../constants/indiaMasterData');
 
+function hasPasswordOrEmailInName(name, password) {
+  const n = String(name || '').trim();
+  if (!n) return null;
+  if (n.includes('@')) return 'contains_at';
+  const p = String(password || '').trim();
+  if (p.length >= 6 && n.toLowerCase().includes(p.toLowerCase())) return 'matches_password';
+  return null;
+}
+
 const safeUrlOptional = z
   .string()
   .trim()
@@ -51,6 +60,15 @@ const registerTeacherSchema = z
   .refine((d) => d.password === d.confirmPassword, {
     message: 'Passwords do not match',
     path: ['confirmPassword'],
+  })
+  .superRefine((d, ctx) => {
+    if (hasPasswordOrEmailInName(d.fullName, d.password)) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['fullName'],
+        message: 'Full name cannot contain your password or "@"',
+      });
+    }
   });
 
 const registerSchoolSchema = z.object({
@@ -66,8 +84,8 @@ const registerSchoolSchema = z.object({
   city: z.string().trim().min(2, 'City is required'),
   completeAddress: z.string().trim().min(4, 'Complete school address is required'),
   pinCode: z.string().trim().optional(),
-  lat: z.union([z.number(), z.string()]).optional(),
-  lng: z.union([z.number(), z.string()]).optional(),
+  lat: z.union([z.number(), z.string(), z.null()]).optional(),
+  lng: z.union([z.number(), z.string(), z.null()]).optional(),
   website: safeUrlOptional,
   principalName: z.string().trim().optional(),
   establishmentYear: z.union([z.number(), z.string()]).optional(),
@@ -77,6 +95,55 @@ const registerSchoolSchema = z.object({
   coverImage: safeUrlOptional,
   referralCode: z.string().optional(),
   dpdpConsentAccepted: z.boolean().optional(),
+}).superRefine((d, ctx) => {
+  if (hasPasswordOrEmailInName(d.schoolName, d.password)) {
+    ctx.addIssue({
+      code: z.ZodIssueCode.custom,
+      path: ['schoolName'],
+      message: 'School name cannot contain your password or "@"',
+    });
+  }
+  if (hasPasswordOrEmailInName(d.principalName, d.password)) {
+    ctx.addIssue({
+      code: z.ZodIssueCode.custom,
+      path: ['principalName'],
+      message: 'Principal name cannot contain your password or "@"',
+    });
+  }
+  const hasLat = d.lat !== undefined && d.lat !== null && String(d.lat).trim() !== '';
+  const hasLng = d.lng !== undefined && d.lng !== null && String(d.lng).trim() !== '';
+  if (!hasLat && !hasLng) return;
+  if (!hasLat || !hasLng) {
+    ctx.addIssue({
+      code: z.ZodIssueCode.custom,
+      path: [!hasLat ? 'lat' : 'lng'],
+      message: 'Please provide both Latitude and Longitude coordinates',
+    });
+    return;
+  }
+  const nLat = Number(d.lat);
+  const nLng = Number(d.lng);
+  if (!Number.isFinite(nLat) || nLat < -90 || nLat > 90) {
+    ctx.addIssue({
+      code: z.ZodIssueCode.custom,
+      path: ['lat'],
+      message: 'Latitude must be between -90 and 90',
+    });
+  }
+  if (!Number.isFinite(nLng) || nLng < -180 || nLng > 180) {
+    ctx.addIssue({
+      code: z.ZodIssueCode.custom,
+      path: ['lng'],
+      message: 'Longitude must be between -180 and 180',
+    });
+  }
+  if (nLat === 0 && nLng === 0) {
+    ctx.addIssue({
+      code: z.ZodIssueCode.custom,
+      path: ['lat'],
+      message: 'Coordinates cannot both be 0',
+    });
+  }
 });
 
 const loginSchema = z.object({

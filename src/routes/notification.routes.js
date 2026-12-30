@@ -6,6 +6,14 @@ const { normalizeIndianPhone } = require('../services/whatsapp.service');
 const { asyncHandler, sendSuccess } = require('../utils/apiResponse');
 const AppError = require('../utils/AppError');
 
+async function getUnseenCount(userId) {
+  const user = await User.findById(userId).select('notificationPreferences.lastSeenAt').lean();
+  const lastSeenAt = user?.notificationPreferences?.lastSeenAt || null;
+  const filter = { userId, isRead: false };
+  if (lastSeenAt) filter.createdAt = { $gt: lastSeenAt };
+  return Notification.countDocuments(filter);
+}
+
 router.get(
   '/',
   authenticate,
@@ -14,14 +22,15 @@ router.get(
     const filter = { userId: req.user._id };
     if (req.query.unreadOnly === 'true') filter.isRead = false;
 
-    const [items, total, unreadCount] = await Promise.all([
+    const [items, total, unreadCount, unseenCount] = await Promise.all([
       Notification.find(filter).sort({ createdAt: -1 }).skip(skip).limit(limit),
       Notification.countDocuments(filter),
       Notification.countDocuments({ userId: req.user._id, isRead: false }),
+      getUnseenCount(req.user._id),
     ]);
 
     return sendSuccess(res, {
-      data: { items, unreadCount },
+      data: { items, unreadCount, unseenCount },
       meta: buildMeta(total, page, limit),
     });
   })
@@ -31,8 +40,22 @@ router.get(
   '/unread-count',
   authenticate,
   asyncHandler(async (req, res) => {
-    const unreadCount = await Notification.countDocuments({ userId: req.user._id, isRead: false });
-    return sendSuccess(res, { data: { unreadCount } });
+    const [unseenCount, totalUnreadCount] = await Promise.all([
+      getUnseenCount(req.user._id),
+      Notification.countDocuments({ userId: req.user._id, isRead: false }),
+    ]);
+    return sendSuccess(res, { data: { unreadCount: unseenCount, totalUnreadCount } });
+  })
+);
+
+router.patch(
+  '/mark-seen',
+  authenticate,
+  asyncHandler(async (req, res) => {
+    await User.findByIdAndUpdate(req.user._id, {
+      $set: { 'notificationPreferences.lastSeenAt': new Date() },
+    });
+    return sendSuccess(res, { data: { unreadCount: 0 } });
   })
 );
 
@@ -40,10 +63,15 @@ router.patch(
   '/mark-all-read',
   authenticate,
   asyncHandler(async (req, res) => {
-    await Notification.updateMany(
-      { userId: req.user._id, isRead: false },
-      { $set: { isRead: true, readAt: new Date() } }
-    );
+    await Promise.all([
+      Notification.updateMany(
+        { userId: req.user._id, isRead: false },
+        { $set: { isRead: true, readAt: new Date() } }
+      ),
+      User.findByIdAndUpdate(req.user._id, {
+        $set: { 'notificationPreferences.lastSeenAt': new Date() },
+      }),
+    ]);
     return sendSuccess(res, { message: 'All notifications marked as read' });
   })
 );

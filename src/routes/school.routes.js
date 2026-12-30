@@ -19,7 +19,8 @@ const { recordAudit } = require('../middlewares/audit.middleware');
 const { cacheResponse } = require('../middlewares/cache.middleware');
 const { discoverSchools } = require('../services/location.service');
 const { getSchoolAnalytics } = require('../services/analytics.service');
-const { toGeoPoint } = require('../utils/geo');
+const { isValidCoordPair, toGeoPoint } = require('../utils/geo');
+const cache = require('../utils/cache');
 const { findCityCoords } = require('../constants/indiaMasterData');
 const { ROLES, SCHOOL_MEMBER_ROLES, SCHOOL_ROLE_PERMISSIONS, ACCOUNT_STATUS } = require('../constants/roles');
 const { generateRandomToken } = require('../utils/jwt');
@@ -158,7 +159,7 @@ router.put(
       if (req.body[f] !== undefined) school[f] = req.body[f];
     }
 
-    if (req.body.lng && req.body.lat) {
+    if (isValidCoordPair(req.body.lng, req.body.lat)) {
       const pt = toGeoPoint(req.body.lng, req.body.lat);
       if (pt) school.location = pt;
     } else if (req.body.city || req.body.state) {
@@ -167,6 +168,41 @@ router.put(
     }
 
     await school.save();
+
+    if ((req.body.principalName !== undefined || req.body.name !== undefined) && school.ownerUserId) {
+      const nextOwnerName = (school.principalName || '').trim() || school.name;
+      if (nextOwnerName) {
+        await User.findByIdAndUpdate(school.ownerUserId, { fullName: nextOwnerName });
+      }
+    }
+
+    // Keep all active/non-deleted school jobs & hiring posts synced with updated school location
+    const locationPatch = {
+      state: school.state,
+      district: school.district,
+      city: school.city,
+    };
+    if (school.location?.coordinates?.length === 2) {
+      locationPatch.location = school.location;
+    }
+    await Promise.all([
+      Job.updateMany(
+        { schoolId: school._id, isDeleted: false },
+        {
+          $set: {
+            ...locationPatch,
+            addressLabel: `${school.city}, ${school.state}`,
+          },
+        }
+      ),
+      Post.updateMany(
+        { schoolId: school._id, isDeleted: false },
+        { $set: locationPatch }
+      ),
+    ]);
+    cache.delByPrefix('jobs:');
+    cache.delByPrefix('schools:');
+
     return sendSuccess(res, { message: 'School profile updated', data: school });
   })
 );
@@ -177,6 +213,27 @@ router.get(
   authenticate,
   authorizeSchoolAccess(),
   asyncHandler(async (req, res) => {
+    if (req.school.ownerUserId) {
+      const hasOwner = await SchoolMember.exists({
+        schoolId: req.school._id,
+        memberRole: SCHOOL_MEMBER_ROLES.OWNER,
+      });
+      if (!hasOwner) {
+        await SchoolMember.findOneAndUpdate(
+          { schoolId: req.school._id, userId: req.school.ownerUserId },
+          {
+            $set: {
+              memberRole: SCHOOL_MEMBER_ROLES.OWNER,
+              designation: 'School Owner',
+              permissions: SCHOOL_ROLE_PERMISSIONS.owner,
+              status: 'active',
+            },
+          },
+          { upsert: true, new: true }
+        );
+      }
+    }
+
     const members = await SchoolMember.find({ schoolId: req.school._id, status: { $ne: 'revoked' } })
       .populate('userId', 'fullName email mobile role accountStatus lastLoginAt')
       .sort({ createdAt: 1 });
@@ -204,6 +261,7 @@ router.post(
     const defaultPerms = SCHOOL_ROLE_PERMISSIONS[safeRole] || SCHOOL_ROLE_PERMISSIONS.hr;
 
     let user = await User.findOne({ email: email.toLowerCase().trim() });
+    let tempPassword = null;
     if (user) {
       // Prevent silently hijacking existing teachers, admins, or staff from other schools
       if (user.role !== ROLES.SCHOOL_RECRUITER && user.role !== ROLES.SCHOOL_ADMIN) {
@@ -222,7 +280,8 @@ router.post(
         throw new AppError('This user is already an active member of another school.', 409, 'SCHOOL_MEMBER_CONFLICT');
       }
     } else {
-      const tempPass = password && String(password).length >= 8 ? password : `Sci@${generateRandomToken(6)}`;
+      const tempPass = password && String(password).length >= 8 ? String(password) : `Sci@${generateRandomToken(6)}`;
+      tempPassword = tempPass;
       user = await User.create({
         fullName,
         email: email.toLowerCase().trim(),
@@ -256,8 +315,18 @@ router.post(
       description: `Added ${user.email} as ${safeRole} for ${req.school.name}`,
     });
 
-    const populated = await SchoolMember.findById(member._id).populate('userId', 'fullName email mobile role');
-    return sendSuccess(res, { status: 201, message: 'Team member added', data: populated });
+    const populated = await SchoolMember.findById(member._id).populate(
+      'userId',
+      'fullName email mobile role accountStatus lastLoginAt'
+    );
+    return sendSuccess(res, {
+      status: 201,
+      message: 'Team member added',
+      data: populated,
+      meta: tempPassword
+        ? { isNewUser: true, temporaryPassword: tempPassword }
+        : { isNewUser: false },
+    });
   })
 );
 
@@ -513,7 +582,11 @@ router.get(
 
     const [vacancies, posts, reviews, similarSchools, followDoc, interaction] = await Promise.all([
       Job.find({ schoolId: school._id, isDeleted: false, status: 'open', deadline: { $gte: new Date() } }).sort({ createdAt: -1 }),
-      Post.find({ schoolId: school._id, isDeleted: false }).sort({ createdAt: -1 }).limit(10),
+      Post.find({ schoolId: school._id, isDeleted: false })
+        .populate('schoolId', 'name slug logo isVerified city state')
+        .populate('jobId', 'title slug position subject vacancies salaryMin salaryMax salaryPeriod deadline status city state')
+        .sort({ createdAt: -1 })
+        .limit(10),
       Review.find({ schoolId: school._id, isDeleted: false }).populate('userId', 'fullName role').sort({ createdAt: -1 }).limit(15),
       School.find({
         _id: { $ne: school._id },

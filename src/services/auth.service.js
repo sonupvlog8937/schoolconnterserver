@@ -2,10 +2,11 @@ const env = require('../config/env');
 const { User, TeacherProfile, School, SchoolMember, SchoolVerification } = require('../models');
 const { ROLES, SCHOOL_MEMBER_ROLES, ACCOUNT_STATUS, SCHOOL_VERIFICATION_STATUS } = require('../constants/roles');
 const { findCityCoords } = require('../constants/indiaMasterData');
-const { toGeoPoint } = require('../utils/geo');
+const { isValidCoordPair, toGeoPoint } = require('../utils/geo');
 const { generateUniqueSlug } = require('../utils/slugify');
 const { generateReferralCode } = require('../utils/teacherId');
 const { calculateProfileStrength } = require('../utils/profileStrength');
+const { isUnsafeDisplayName, pickSafeDisplayName } = require('../utils/displayName');
 const {
   signAccessToken,
   signRefreshToken,
@@ -106,10 +107,9 @@ async function registerTeacher(data, ipAddress = '') {
   });
 
   const slug = await generateUniqueSlug(TeacherProfile, data.fullName);
-  const coords =
-    data.lng && data.lat
-      ? [Number(data.lng), Number(data.lat)]
-      : findCityCoords(data.state, data.city);
+  const coords = isValidCoordPair(data.lng, data.lat)
+    ? [Number(data.lng), Number(data.lat)]
+    : findCityCoords(data.state, data.city);
   const location = coords ? toGeoPoint(coords[0], coords[1]) : undefined;
 
   const teacherId = isFree ? await allocateUniqueTeacherId() : undefined;
@@ -240,10 +240,9 @@ async function registerSchool(data, ipAddress = '') {
   });
 
   const slug = await generateUniqueSlug(School, data.schoolName);
-  const coords =
-    data.lng && data.lat
-      ? [Number(data.lng), Number(data.lat)]
-      : findCityCoords(data.state, data.city);
+  const coords = isValidCoordPair(data.lng, data.lat)
+    ? [Number(data.lng), Number(data.lat)]
+    : findCityCoords(data.state, data.city);
   const location = coords ? toGeoPoint(coords[0], coords[1]) : undefined;
 
   const school = await School.create({
@@ -494,6 +493,14 @@ async function getUserContext(userId) {
       school = await School.findById(membership.schoolId);
     } else if (user.role === ROLES.SCHOOL_ADMIN) {
       school = await School.findOne({ ownerUserId: user._id });
+    }
+  }
+
+  if (isUnsafeDisplayName(user.fullName)) {
+    const cleanName = pickSafeDisplayName([teacherProfile?.fullName, school?.principalName, school?.name], '');
+    if (cleanName) {
+      user.fullName = cleanName;
+      await user.save();
     }
   }
 

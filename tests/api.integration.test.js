@@ -1710,3 +1710,106 @@ test('30. Mobile client auth returns refreshToken & rotates it while web keeps r
   assert.ok(mobileRefresh.body.data.accessToken);
   assert.ok(mobileRefresh.body.data.refreshToken);
 });
+
+test('31. Admin Homepage Slider CRUD (upload/link, public fetch, toggle, delete)', async () => {
+  // Non-admin blocked from creating sliders
+  const forbidden = await request(app)
+    .post('/api/v1/admin/sliders')
+    .set('Authorization', `Bearer ${schoolToken}`)
+    .send({ imageUrl: '/images/join-teacher.jpg', targetLink: '/jobs' });
+  assert.equal(forbidden.status, 403);
+
+  // Unsafe javascript: targetLink rejected
+  const unsafeRes = await request(app)
+    .post('/api/v1/admin/sliders')
+    .set('Authorization', `Bearer ${adminToken}`)
+    .send({ imageUrl: '/images/join-teacher.jpg', targetLink: 'javascript:alert(1)' });
+  assert.equal(unsafeRes.status, 400);
+
+  // Verify uploading an image into the 'sliders' folder succeeds
+  const validPng = Buffer.from(
+    '89504e470d0a1a0a0000000d49484452000000010000000108060000001f15c4890000000a49444154789c63000100000500010d0a2db40000000049454e44ae426082',
+    'hex'
+  );
+  const uploadRes = await request(app)
+    .post('/api/v1/uploads/image')
+    .set('Authorization', `Bearer ${adminToken}`)
+    .field('folder', 'sliders')
+    .attach('file', validPng, { filename: 'slider-test.png', contentType: 'image/png' });
+  assert.equal(uploadRes.status, 201);
+  assert.ok(uploadRes.body.data.url);
+
+  // Admin creates slider banner with uploaded image & navigation targetLink
+  const createRes = await request(app)
+    .post('/api/v1/admin/sliders')
+    .set('Authorization', `Bearer ${adminToken}`)
+    .send({
+      title: 'Hiring Teachers Across India',
+      subtitle: 'Apply directly to verified schools',
+      imageUrl: uploadRes.body.data.url,
+      imagePublicId: uploadRes.body.data.publicId || '',
+      targetLink: '/jobs',
+      order: 1,
+      isActive: true,
+    });
+  assert.equal(createRes.status, 201);
+  const sliderId = createRes.body.data._id;
+
+  // Public GET /api/v1/sliders returns the active slider
+  const publicRes = await request(app).get('/api/v1/sliders');
+  assert.equal(publicRes.status, 200);
+  const found = publicRes.body.data.find((s) => String(s._id) === String(sliderId));
+  assert.ok(found);
+  assert.equal(found.imageUrl, uploadRes.body.data.url);
+  assert.equal(found.targetLink, '/jobs');
+
+  // Admin toggles slider inactive -> hidden from public endpoint
+  const hideRes = await request(app)
+    .patch(`/api/v1/admin/sliders/${sliderId}`)
+    .set('Authorization', `Bearer ${adminToken}`)
+    .send({ isActive: false });
+  assert.equal(hideRes.status, 200);
+  assert.equal(hideRes.body.data.isActive, false);
+
+  const publicAfterHide = await request(app).get('/api/v1/sliders');
+  assert.equal(publicAfterHide.status, 200);
+  assert.equal(
+    publicAfterHide.body.data.some((s) => String(s._id) === String(sliderId)),
+    false
+  );
+
+  // Admin deletes slider
+  const delRes = await request(app)
+    .delete(`/api/v1/admin/sliders/${sliderId}`)
+    .set('Authorization', `Bearer ${adminToken}`);
+  assert.equal(delRes.status, 200);
+
+  // Verify AVIF upload into 'sliders' folder & bare-domain targetLink normalization
+  const validAvif = Buffer.concat([
+    Buffer.from([0x00, 0x00, 0x00, 0x1c]),
+    Buffer.from('ftypavif\x00\x00\x00\x00avifmif1', 'ascii'),
+  ]);
+  const avifUpload = await request(app)
+    .post('/api/v1/uploads/image')
+    .set('Authorization', `Bearer ${adminToken}`)
+    .field('folder', 'sliders')
+    .attach('file', validAvif, { filename: 'banner.avif', contentType: 'image/avif' });
+  assert.equal(avifUpload.status, 201);
+
+  const bareDomainRes = await request(app)
+    .post('/api/v1/admin/sliders')
+    .set('Authorization', `Bearer ${adminToken}`)
+    .send({
+      title: 'Zeedaddy Partner Banner',
+      imageUrl: avifUpload.body.data.url,
+      targetLink: 'zeedaddy.in',
+      order: 2,
+      isActive: true,
+    });
+  assert.equal(bareDomainRes.status, 201);
+  assert.equal(bareDomainRes.body.data.targetLink, 'https://zeedaddy.in');
+
+  await request(app)
+    .delete(`/api/v1/admin/sliders/${bareDomainRes.body.data._id}`)
+    .set('Authorization', `Bearer ${adminToken}`);
+});

@@ -126,7 +126,7 @@ const env = {
 
   resendApiKey: process.env.RESEND_API_KEY || '',
   resendFromEmail:
-    process.env.RESEND_FROM_EMAIL || 'SchoolConnect India <noreply@schoolconnectindia.com>',
+    process.env.RESEND_FROM_EMAIL || 'TeacherBazaar <noreply@teacherbazaar.in>',
 
   cloudinaryCloudName: process.env.CLOUDINARY_CLOUD_NAME || '',
   cloudinaryApiKey: process.env.CLOUDINARY_API_KEY || '',
@@ -156,8 +156,8 @@ const env = {
   sellerSacCode: process.env.SELLER_SAC_CODE || '998599',
 
   dpdpGrievanceOfficer:
-    process.env.DPDP_GRIEVANCE_OFFICER || 'Data Protection & Grievance Officer, SchoolConnect India',
-  dpdpGrievanceEmail: process.env.DPDP_GRIEVANCE_EMAIL || 'privacy@schoolconnectindia.com',
+    process.env.DPDP_GRIEVANCE_OFFICER || 'Data Protection & Grievance Officer, TeacherBazaar',
+  dpdpGrievanceEmail: process.env.DPDP_GRIEVANCE_EMAIL || 'support@teacherbazaar.in',
   privacyPolicyVersion: process.env.PRIVACY_POLICY_VERSION || '2026-01',
   termsVersion: process.env.TERMS_VERSION || '2026-01',
 };

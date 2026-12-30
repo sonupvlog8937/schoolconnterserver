@@ -228,6 +228,7 @@ router.get(
         ? Post.find(postFilter)
             .populate('schoolId', 'name slug logo isVerified')
             .populate('teacherProfileId', 'fullName slug profilePicture headline')
+            .populate('jobId', 'title slug position subject vacancies salaryMin salaryMax salaryPeriod deadline status city state')
             .sort({ engagementScore: -1, createdAt: -1 })
             .limit(fetchLimit)
         : [],
@@ -273,6 +274,7 @@ router.get(
           ? Post.find(postBase)
               .populate('schoolId', 'name slug logo isVerified')
               .populate('teacherProfileId', 'fullName slug profilePicture headline')
+              .populate('jobId', 'title slug position subject vacancies salaryMin salaryMax salaryPeriod deadline status city state')
               .sort({ engagementScore: -1, createdAt: -1 })
               .limit(80)
           : [],

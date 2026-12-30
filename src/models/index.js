@@ -32,4 +32,5 @@ module.exports = {
   PrivateDocument: require('./PrivateDocument'),
   MasterData: require('./MasterData'),
   JobTemplate: require('./JobTemplate'),
+  HomeSlider: require('./HomeSlider'),
 };

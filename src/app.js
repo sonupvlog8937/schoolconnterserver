@@ -25,20 +25,37 @@ app.use(
 );
 
 const allowedOrigins = env.isProd
-  ? [env.clientUrl].filter(Boolean)
+  ? [
+      env.clientUrl,
+      'http://localhost:8081',
+      'http://127.0.0.1:8081',
+      'http://localhost:19006',
+      'capacitor://localhost',
+    ].filter(Boolean)
   : [
       env.clientUrl,
       'http://localhost:5173',
       'http://127.0.0.1:5173',
       'http://localhost:4173',
+      'http://localhost:8081',
+      'http://127.0.0.1:8081',
+      'http://localhost:19006',
     ].filter(Boolean);
 
 app.use(
   cors({
     origin: (origin, cb) => {
-      if (!origin || allowedOrigins.includes(origin) || !env.isProd) return cb(null, true);
+      if (
+        !origin ||
+        allowedOrigins.includes(origin) ||
+        origin.startsWith('exp://') ||
+        !env.isProd
+      ) {
+        return cb(null, true);
+      }
       return cb(new Error('Not allowed by CORS'));
     },
+    allowedHeaders: ['Content-Type', 'Authorization', 'x-client-platform', 'X-Requested-With'],
     credentials: true,
   })
 );

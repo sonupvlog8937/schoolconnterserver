@@ -16,6 +16,7 @@ const {
   SystemSettings,
   MasterData,
   AuditLog,
+  HomeSlider,
 } = require('../models');
 const { authenticate } = require('../middlewares/auth.middleware');
 const { authorizeRoles } = require('../middlewares/rbac.middleware');
@@ -681,6 +682,149 @@ router.get(
       .sort({ createdAt: -1 })
       .limit(200);
     return sendSuccess(res, { data: logs });
+  })
+);
+
+function validateSafeSliderLink(val) {
+  let clean = String(val || '').trim();
+  if (!clean) return '';
+  if (clean.startsWith('/') && !clean.startsWith('//')) return clean.slice(0, 500);
+  // Auto-add https:// for bare domains like "zeedaddy.in" or "www.example.com/offers"
+  const firstSlash = clean.indexOf('/');
+  const beforeSlash = firstSlash === -1 ? clean : clean.slice(0, firstSlash);
+  if (!beforeSlash.includes(':') && /^[a-z0-9-]+(\.[a-z0-9-]+)+([/?#].*)?$/i.test(clean)) {
+    clean = `https://${clean}`;
+  }
+  try {
+    const parsed = new URL(clean);
+    if (parsed.protocol === 'http:' || parsed.protocol === 'https:') return clean.slice(0, 500);
+  } catch {
+    // invalid URL handled below
+  }
+  throw new AppError(
+    'Navigation link must be an internal path starting with "/" or a valid http/https URL.',
+    400,
+    'INVALID_LINK'
+  );
+}
+
+function validateSafeImageUrl(val) {
+  const clean = String(val || '').trim();
+  if (!clean) {
+    throw new AppError('Slider image URL is required.', 400, 'IMAGE_REQUIRED');
+  }
+  if ((clean.startsWith('/uploads/') || clean.startsWith('/images/')) && !clean.includes('..')) {
+    return clean;
+  }
+  try {
+    const parsed = new URL(clean);
+    if (parsed.protocol === 'http:' || parsed.protocol === 'https:') return clean;
+  } catch {
+    // invalid URL handled below
+  }
+  throw new AppError('Invalid slider image URL.', 400, 'INVALID_IMAGE_URL');
+}
+
+// Homepage Slider Management (Upload / Toggle / Reorder / Delete)
+router.get(
+  '/sliders',
+  asyncHandler(async (req, res) => {
+    const sliders = await HomeSlider.find({}).sort({ order: 1, createdAt: -1 }).limit(100);
+    return sendSuccess(res, { data: sliders });
+  })
+);
+
+router.post(
+  '/sliders',
+  asyncHandler(async (req, res) => {
+    const imageUrl = validateSafeImageUrl(req.body.imageUrl);
+    const targetLink = validateSafeSliderLink(req.body.targetLink);
+    const title = String(req.body.title || '').trim().slice(0, 160);
+    const subtitle = String(req.body.subtitle || '').trim().slice(0, 300);
+    const imagePublicId = String(req.body.imagePublicId || '').trim().slice(0, 200);
+    const order = Number.isFinite(Number(req.body.order)) ? Number(req.body.order) : 0;
+    const isActive = req.body.isActive !== false;
+
+    const slider = await HomeSlider.create({
+      title,
+      subtitle,
+      imageUrl,
+      imagePublicId,
+      targetLink,
+      order,
+      isActive,
+      createdBy: req.user._id,
+    });
+
+    await recordAudit({
+      req,
+      action: 'home_slider_created',
+      entityType: 'homeSlider',
+      entityId: slider._id,
+      description: `Added homepage slider "${title || imageUrl}"`,
+    });
+
+    return sendSuccess(res, {
+      status: 201,
+      message: 'Slider banner added to homepage!',
+      data: slider,
+    });
+  })
+);
+
+router.patch(
+  '/sliders/:id',
+  asyncHandler(async (req, res) => {
+    if (!mongoose.Types.ObjectId.isValid(req.params.id)) {
+      throw new AppError('Slider not found', 404, 'NOT_FOUND');
+    }
+    const slider = await HomeSlider.findById(req.params.id);
+    if (!slider) throw new AppError('Slider not found', 404, 'NOT_FOUND');
+
+    if (req.body.title !== undefined) slider.title = String(req.body.title || '').trim().slice(0, 160);
+    if (req.body.subtitle !== undefined) slider.subtitle = String(req.body.subtitle || '').trim().slice(0, 300);
+    if (req.body.imageUrl !== undefined) slider.imageUrl = validateSafeImageUrl(req.body.imageUrl);
+    if (req.body.imagePublicId !== undefined) slider.imagePublicId = String(req.body.imagePublicId || '').trim().slice(0, 200);
+    if (req.body.targetLink !== undefined) slider.targetLink = validateSafeSliderLink(req.body.targetLink);
+    if (req.body.order !== undefined && Number.isFinite(Number(req.body.order))) {
+      slider.order = Number(req.body.order);
+    }
+    if (typeof req.body.isActive === 'boolean') slider.isActive = req.body.isActive;
+    await slider.save();
+
+    await recordAudit({
+      req,
+      action: 'home_slider_updated',
+      entityType: 'homeSlider',
+      entityId: slider._id,
+      description: `Updated homepage slider "${slider.title || slider._id}" (active: ${slider.isActive})`,
+    });
+
+    return sendSuccess(res, {
+      message: 'Slider updated!',
+      data: slider,
+    });
+  })
+);
+
+router.delete(
+  '/sliders/:id',
+  asyncHandler(async (req, res) => {
+    if (!mongoose.Types.ObjectId.isValid(req.params.id)) {
+      throw new AppError('Slider not found', 404, 'NOT_FOUND');
+    }
+    const deleted = await HomeSlider.findByIdAndDelete(req.params.id);
+    if (!deleted) throw new AppError('Slider not found', 404, 'NOT_FOUND');
+
+    await recordAudit({
+      req,
+      action: 'home_slider_deleted',
+      entityType: 'homeSlider',
+      entityId: deleted._id,
+      description: `Deleted homepage slider "${deleted.title || deleted._id}"`,
+    });
+
+    return sendSuccess(res, { message: 'Slider deleted successfully' });
   })
 );
 

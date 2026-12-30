@@ -89,7 +89,7 @@ async function discoverSchools({ filters = {}, lat, lng, radiusKm, sort = 'relev
     if (sort === 'followers') pipeline.push({ $sort: { followersCount: -1, distanceKm: 1 } });
     else if (sort === 'vacancies') pipeline.push({ $sort: { activeVacanciesCount: -1, distanceKm: 1 } });
     else if (sort === 'newest') pipeline.push({ $sort: { createdAt: -1 } });
-    else pipeline.push({ $sort: { isFeatured: -1, distanceKm: 1, isVerified: -1 } });
+    else pipeline.push({ $sort: { distanceKm: 1, isFeatured: -1, isVerified: -1 } });
 
     pipeline.push({
       $facet: {
@@ -225,7 +225,8 @@ async function discoverJobs({ filters = {}, lat, lng, radiusKm, sort = 'relevanc
     if (sort === 'newest') pipeline.push({ $sort: { createdAt: -1 } });
     else if (sort === 'salary') pipeline.push({ $sort: { salaryMax: -1 } });
     else if (sort === 'deadline') pipeline.push({ $sort: { deadline: 1 } });
-    else pipeline.push({ $sort: { isFeatured: -1, distanceKm: 1, createdAt: -1 } });
+    else if (sort === 'applicants') pipeline.push({ $sort: { applicationsCount: -1, distanceKm: 1 } });
+    else pipeline.push({ $sort: { distanceKm: 1, isFeatured: -1, createdAt: -1 } });
 
     pipeline.push({
       $facet: {

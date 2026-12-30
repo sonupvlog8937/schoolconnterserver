@@ -1,5 +1,6 @@
 const router = require('express').Router();
-const { TeacherProfile, School, Post, PrivateDocument } = require('../models');
+const { TeacherProfile, School, SchoolMember, Post, PrivateDocument, User } = require('../models');
+const { pickSafeDisplayName } = require('../utils/displayName');
 const { authenticate, optionalAuth, requireActiveAccount } = require('../middlewares/auth.middleware');
 const { authorizeRoles } = require('../middlewares/rbac.middleware');
 const { ROLES } = require('../constants/roles');
@@ -46,24 +47,31 @@ router.get(
     }
     if (req.query.city) filter.city = new RegExp(escapeRegex(req.query.city), 'i');
 
-    const [docs, total] = await Promise.all([
-      TeacherProfile.find(filter)
-        .sort({ isCredentialsVerified: -1, profileCompletion: -1, updatedAt: -1 })
-        .skip(skip)
-        .limit(limit),
-      TeacherProfile.countDocuments(filter),
-    ]);
+    const sort = String(req.query.sort || 'relevance');
+    const sortObj =
+      sort === 'experience'
+        ? { totalExperienceYears: -1, isCredentialsVerified: -1, profileCompletion: -1 }
+        : sort === 'newest'
+          ? { createdAt: -1 }
+          : { isCredentialsVerified: -1, profileCompletion: -1, updatedAt: -1 };
 
     let refCoords = null;
     if (isValidCoordPair(req.query.lng, req.query.lat)) {
       refCoords = [Number(req.query.lng), Number(req.query.lat)];
     }
 
+    const useDistanceSort = Boolean(refCoords && (sort === 'nearest' || sort === 'relevance'));
+
+    const [docs, total] = await Promise.all([
+      useDistanceSort
+        ? TeacherProfile.find(filter).sort(sortObj).limit(200)
+        : TeacherProfile.find(filter).sort(sortObj).skip(skip).limit(limit),
+      TeacherProfile.countDocuments(filter),
+    ]);
+
     if (total === 0 && (req.query.q || req.query.subject || req.query.city)) {
       const fuzzyQuery = [req.query.q, req.query.subject, req.query.city].filter(Boolean).join(' ').trim();
-      const candidates = await TeacherProfile.find(baseFilter)
-        .sort({ isCredentialsVerified: -1, profileCompletion: -1, updatedAt: -1 })
-        .limit(200);
+      const candidates = await TeacherProfile.find(baseFilter).sort(sortObj).limit(200);
       const ranked = rankFuzzyDocuments({
         docs: candidates,
         query: fuzzyQuery,
@@ -82,26 +90,43 @@ router.get(
           { value: [t.highestQualification, t.teachingQualification], weight: 1.0 },
         ],
       });
-      const paged = ranked.items.slice(skip, skip + limit).map((t) => {
+      const mappedFuzzy = ranked.items.map((t) => {
         const km =
           refCoords && t.location?.coordinates
             ? haversineDistanceKm(refCoords, t.location.coordinates)
             : null;
         return t.toPublicJSON(km);
       });
+      if (useDistanceSort) {
+        mappedFuzzy.sort((a, b) => {
+          const da = a.approxDistanceKm ?? Number.POSITIVE_INFINITY;
+          const db = b.approxDistanceKm ?? Number.POSITIVE_INFINITY;
+          return da - db;
+        });
+      }
+      const paged = mappedFuzzy.slice(skip, skip + limit);
       const meta = buildMeta(ranked.items.length, page, limit);
       meta.isApproximateMatch = ranked.isApproximateMatch;
       meta.didYouMean = ranked.didYouMean || '';
       return sendSuccess(res, { data: paged, meta });
     }
 
-    const items = docs.map((t) => {
+    let items = docs.map((t) => {
       const km =
         refCoords && t.location?.coordinates
           ? haversineDistanceKm(refCoords, t.location.coordinates)
           : null;
       return t.toPublicJSON(km);
     });
+
+    if (useDistanceSort) {
+      items.sort((a, b) => {
+        const da = a.approxDistanceKm ?? Number.POSITIVE_INFINITY;
+        const db = b.approxDistanceKm ?? Number.POSITIVE_INFINITY;
+        return da - db;
+      });
+      items = items.slice(skip, skip + limit);
+    }
 
     return sendSuccess(res, { data: items, meta: buildMeta(total, page, limit) });
   })
@@ -213,6 +238,10 @@ router.put(
     const strength = calculateProfileStrength(profile);
     profile.profileCompletion = strength.score;
     await profile.save();
+
+    if (req.body.fullName !== undefined && profile.fullName) {
+      await User.findByIdAndUpdate(req.user._id, { fullName: profile.fullName });
+    }
 
     return sendSuccess(res, {
       message: 'Profile updated successfully',
@@ -420,13 +449,30 @@ router.get(
       profile.profileViews += 1;
       if (req.user) {
         let schoolName = '';
+        let visitorName = '';
         if (req.user.role === ROLES.SCHOOL_ADMIN || req.user.role === ROLES.SCHOOL_RECRUITER) {
-          const s = await School.findOne({ ownerUserId: req.user._id }).select('name');
+          let s = await School.findOne({ ownerUserId: req.user._id }).select('name principalName');
+          if (!s) {
+            const membership = await SchoolMember.findOne({ userId: req.user._id, status: 'active' }).populate(
+              'schoolId',
+              'name principalName'
+            );
+            s = membership?.schoolId || null;
+          }
           schoolName = s?.name || '';
+          visitorName = pickSafeDisplayName([s?.principalName, req.user.fullName, schoolName], 'School Recruiter');
+        } else if (req.user.role === ROLES.TEACHER) {
+          const viewerTp = await TeacherProfile.findOne({ userId: req.user._id }).select('fullName');
+          visitorName = pickSafeDisplayName([req.user.fullName, viewerTp?.fullName], 'Educator');
+        } else {
+          visitorName = pickSafeDisplayName([req.user.fullName], 'Visitor');
         }
+        profile.recentVisitors = (profile.recentVisitors || []).filter(
+          (v) => String(v.visitorId || '') !== String(req.user._id)
+        );
         profile.recentVisitors.unshift({
           visitorId: req.user._id,
-          visitorName: req.user.fullName,
+          visitorName,
           visitorRole: req.user.role,
           schoolName,
           visitedAt: new Date(),
@@ -437,6 +483,8 @@ router.get(
     }
 
     const posts = await Post.find({ authorUserId: profile.userId, isDeleted: false })
+      .populate('teacherProfileId', 'fullName slug profilePicture headline isCredentialsVerified')
+      .populate('jobId', 'title slug position subject vacancies salaryMin salaryMax salaryPeriod deadline status city state')
       .sort({ createdAt: -1 })
       .limit(10);
 

@@ -5,7 +5,7 @@ const PRICING_DEFAULTS = Object.freeze({
   gstPercentage: 0,
   taxInclusive: true,
   termsSummary:
-    'Teacher and school registration on SchoolConnect India is 100% free (₹0). School verification badges are granted only after Admin authenticity checks.',
+    'Teacher and school registration on TeacherBazaar is 100% free (₹0). School verification badges are granted only after Admin authenticity checks.',
 });
 
 const PAYMENT_PURPOSE = Object.freeze({

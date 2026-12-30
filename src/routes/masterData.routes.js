@@ -17,7 +17,13 @@ router.get(
       data: {
         platformName: settings.platformName,
         tagline: settings.tagline,
-        supportEmail: settings.supportEmail,
+        supportEmail:
+          !settings.supportEmail ||
+          ['support@schoolconnectindia.com', 'support@teacherbazaar.com'].includes(
+            String(settings.supportEmail).trim().toLowerCase()
+          )
+            ? 'support@teacherbazaar.in'
+            : settings.supportEmail,
         states: md?.states || [],
         extraStates: o.extraStates || [],
         boards: uniq([...(md?.boards || []), ...(o.extraBoards || [])]),

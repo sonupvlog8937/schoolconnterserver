@@ -17,5 +17,6 @@ router.use('/directory', require('./directory.routes'));
 router.use('/admin', require('./admin.routes'));
 router.use('/privacy', require('./privacy.routes'));
 router.use('/monitoring', require('./monitoring.routes'));
+router.use('/sliders', require('./slider.routes'));
 
 module.exports = router;

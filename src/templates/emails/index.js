@@ -22,7 +22,7 @@ function wrapEmail({ title, preview = '', bodyHtml, ctaLabel, ctaUrl }) {
         <table width="100%" cellpadding="0" cellspacing="0" style="max-width:600px;background:#ffffff;border-radius:12px;overflow:hidden;border:1px solid #e2e8f0;">
           <tr>
             <td style="background:#0a66c2;padding:20px 28px;color:#ffffff;">
-              <h1 style="margin:0;font-size:20px;font-weight:700;letter-spacing:-0.2px;">SchoolConnect India</h1>
+              <h1 style="margin:0;font-size:20px;font-weight:700;letter-spacing:-0.2px;">TeacherBazaar</h1>
               <p style="margin:4px 0 0;font-size:12px;opacity:0.9;">India's Dedicated School &amp; Teacher Recruitment Network</p>
             </td>
           </tr>
@@ -39,7 +39,7 @@ function wrapEmail({ title, preview = '', bodyHtml, ctaLabel, ctaUrl }) {
           </tr>
           <tr>
             <td style="background:#f8fafc;padding:16px 28px;border-top:1px solid #e2e8f0;font-size:12px;color:#64748b;">
-              © ${new Date().getFullYear()} SchoolConnect India · Connecting Verified Schools &amp; Educators Across India
+              © ${new Date().getFullYear()} TeacherBazaar · Connecting Verified Schools &amp; Educators Across India
             </td>
           </tr>
         </table>
@@ -52,11 +52,11 @@ function wrapEmail({ title, preview = '', bodyHtml, ctaLabel, ctaUrl }) {
 
 const templates = {
   teacherWelcome: ({ name, teacherId, dashboardUrl }) => ({
-    subject: `Welcome to SchoolConnect India, ${name}! (ID: ${teacherId})`,
+    subject: `Welcome to TeacherBazaar, ${name}! (ID: ${teacherId})`,
     html: wrapEmail({
       title: `Welcome aboard, ${name}!`,
       preview: `Your teacher account is active with ID ${teacherId}`,
-      bodyHtml: `<p>Your educator account on <strong>SchoolConnect India</strong> is now active.</p>
+      bodyHtml: `<p>Your educator account on <strong>TeacherBazaar</strong> is now active.</p>
         <p><strong>Unique Teacher ID:</strong> ${escapeHtml(teacherId)}</p>
         <p>Complete your professional profile, upload your resume, and start discovering verified schools and teaching vacancies across India.</p>`,
       ctaLabel: 'Open Teacher Dashboard',
@@ -65,11 +65,11 @@ const templates = {
   }),
 
   schoolWelcome: ({ schoolName, dashboardUrl }) => ({
-    subject: `Welcome ${schoolName} to SchoolConnect India`,
+    subject: `Welcome ${schoolName} to TeacherBazaar`,
     html: wrapEmail({
       title: `Welcome, ${schoolName}!`,
       preview: 'Your school portal is active and submitted for Admin verification',
-      bodyHtml: `<p>Thank you for registering <strong>${escapeHtml(schoolName)}</strong> on SchoolConnect India.</p>
+      bodyHtml: `<p>Thank you for registering <strong>${escapeHtml(schoolName)}</strong> on TeacherBazaar.</p>
         <p>Your registration payment is confirmed and your institution has been submitted for <strong>authenticity verification</strong>. Note that the Verified School badge is awarded after our Admin team reviews your recognition/UDISE details.</p>
         <p>In the meantime, you can finish setting up your school profile, gallery, and team members.</p>`,
       ctaLabel: 'Manage School Profile',
@@ -78,10 +78,10 @@ const templates = {
   }),
 
   emailVerification: ({ name, verifyUrl }) => ({
-    subject: 'Verify your email – SchoolConnect India',
+    subject: 'Verify your email – TeacherBazaar',
     html: wrapEmail({
       title: 'Verify your email address',
-      preview: 'Confirm your email to secure your SchoolConnect India account',
+      preview: 'Confirm your email to secure your TeacherBazaar account',
       bodyHtml: `<p>Hi ${escapeHtml(name)},</p><p>Please click the button below to verify your email address. This link expires in 24 hours.</p>`,
       ctaLabel: 'Verify Email',
       ctaUrl: verifyUrl,
@@ -89,10 +89,10 @@ const templates = {
   }),
 
   passwordReset: ({ name, resetUrl }) => ({
-    subject: 'Reset your password – SchoolConnect India',
+    subject: 'Reset your password – TeacherBazaar',
     html: wrapEmail({
       title: 'Password reset request',
-      preview: 'Reset your SchoolConnect India password',
+      preview: 'Reset your TeacherBazaar password',
       bodyHtml: `<p>Hi ${escapeHtml(name)},</p><p>We received a request to reset your password. If you didn't request this, you can safely ignore this email. This link expires in 1 hour.</p>`,
       ctaLabel: 'Reset Password',
       ctaUrl: resetUrl,
@@ -207,18 +207,18 @@ const templates = {
   }),
 
   newFollower: ({ targetName, followerName, profileUrl }) => ({
-    subject: `${followerName} started following you on SchoolConnect India`,
+    subject: `${followerName} started following you on TeacherBazaar`,
     html: wrapEmail({
       title: 'You have a new follower!',
       preview: `${followerName} followed ${targetName}`,
-      bodyHtml: `<p><strong>${escapeHtml(followerName)}</strong> is now following <strong>${escapeHtml(targetName)}</strong> on SchoolConnect India.</p>`,
+      bodyHtml: `<p><strong>${escapeHtml(followerName)}</strong> is now following <strong>${escapeHtml(targetName)}</strong> on TeacherBazaar.</p>`,
       ctaLabel: 'View Profile',
       ctaUrl: profileUrl,
     }),
   }),
 
   newMessage: ({ recipientName, senderName, snippet, messagesUrl }) => ({
-    subject: `New message from ${senderName} – SchoolConnect India`,
+    subject: `New message from ${senderName} – TeacherBazaar`,
     html: wrapEmail({
       title: `New message from ${senderName}`,
       preview: snippet,

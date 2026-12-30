@@ -3,9 +3,9 @@ const mongoose = require('mongoose');
 const systemSettingsSchema = new mongoose.Schema(
   {
     key: { type: String, default: 'global', unique: true },
-    platformName: { type: String, default: 'SchoolConnect India' },
+    platformName: { type: String, default: 'TeacherBazaar' },
     tagline: { type: String, default: "India's Dedicated School & Teacher Recruitment Network" },
-    supportEmail: { type: String, default: 'support@schoolconnectindia.com' },
+    supportEmail: { type: String, default: 'support@teacherbazaar.in' },
     pricing: {
       teacherRegistrationFee: { type: Number, default: 0 },
       schoolRegistrationFee: { type: Number, default: 0 },
@@ -38,8 +38,8 @@ const systemSettingsSchema = new mongoose.Schema(
       },
     ],
     emailSettings: {
-      fromName: { type: String, default: 'SchoolConnect India' },
-      fromEmail: { type: String, default: 'noreply@schoolconnectindia.com' },
+      fromName: { type: String, default: 'TeacherBazaar' },
+      fromEmail: { type: String, default: 'noreply@teacherbazaar.in' },
       enableWelcomeEmails: { type: Boolean, default: true },
       enableJobAlertEmails: { type: Boolean, default: true },
     },
@@ -57,29 +57,29 @@ const systemSettingsSchema = new mongoose.Schema(
       extraStates: [{ type: String }],
     },
     seo: {
-      metaTitle: { type: String, default: 'SchoolConnect India – Teaching Jobs & School Network' },
+      metaTitle: { type: String, default: 'TeacherBazaar – Teaching Jobs & School Network' },
       metaDescription: {
         type: String,
         default:
           'Connect with verified CBSE, ICSE & State Board schools across India. Discover nearby teaching jobs, build your educator profile, and hire top teachers.',
       },
-      keywords: { type: String, default: 'teaching jobs india, cbse school jobs, teacher recruitment, schoolconnect india' },
+      keywords: { type: String, default: 'teaching jobs india, cbse school jobs, teacher recruitment, teacherbazaar' },
     },
     content: {
       termsAndConditions: {
         type: String,
         default:
-          '## Terms & Conditions\n\nWelcome to SchoolConnect India. Teacher and school registration on SchoolConnect India is free (₹0). By registering, you agree to provide accurate identity and institutional information. School verification badges are granted solely after administrative authenticity verification. Misuse, fraudulent job postings, spam, or artificial engagement may result in account suspension.',
+          '## Terms & Conditions\n\nWelcome to TeacherBazaar. Teacher and school registration on TeacherBazaar is free (₹0). By registering, you agree to provide accurate identity and institutional information. School verification badges are granted solely after administrative authenticity verification. Misuse, fraudulent job postings, spam, or artificial engagement may result in account suspension.',
       },
       privacyPolicy: {
         type: String,
         default:
-          '## Privacy Policy\n\nSchoolConnect India protects educator privacy. A teacher’s exact residential street address and precise GPS coordinates are never displayed publicly or shared in discovery listings—only city, district, state, and approximate distance in kilometres are shown. Contact details are shared only when permitted by the teacher’s visibility settings or during active job applications.',
+          '## Privacy Policy\n\nTeacherBazaar protects educator privacy. A teacher’s exact residential street address and precise GPS coordinates are never displayed publicly or shared in discovery listings—only city, district, state, and approximate distance in kilometres are shown. Contact details are shared only when permitted by the teacher’s visibility settings or during active job applications.',
       },
       aboutUs: {
         type: String,
         default:
-          "SchoolConnect India is India's dedicated professional network and recruitment platform built exclusively for schools, teachers, and educational institutions across every state and union territory.",
+          "TeacherBazaar is India's dedicated professional network and recruitment platform built exclusively for schools, teachers, and educational institutions across every state and union territory.",
       },
     },
   },

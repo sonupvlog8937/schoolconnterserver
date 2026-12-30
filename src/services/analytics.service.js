@@ -1,5 +1,6 @@
 const {
   School,
+  SchoolMember,
   TeacherProfile,
   User,
   Job,
@@ -13,6 +14,7 @@ const {
   Notification,
 } = require('../models');
 const { ROLES } = require('../constants/roles');
+const { isUnsafeDisplayName, pickSafeDisplayName } = require('../utils/displayName');
 
 async function getSchoolAnalytics(schoolId) {
   const [
@@ -102,6 +104,95 @@ async function getTeacherDashboardStats(userId, teacherProfile) {
       .limit(5),
   ]);
 
+  const rawVisitors = Array.isArray(teacherProfile?.recentVisitors) ? teacherProfile.recentVisitors : [];
+  const seenKeys = new Set();
+  const dedupedRaw = [];
+  for (const v of rawVisitors) {
+    const key = v?.visitorId ? String(v.visitorId) : `${v?.visitorName || ''}|${v?.schoolName || ''}`;
+    if (seenKeys.has(key)) continue;
+    seenKeys.add(key);
+    dedupedRaw.push(v);
+  }
+
+  const visitorIds = dedupedRaw.map((v) => v?.visitorId).filter(Boolean);
+  let userById = new Map();
+  let schoolByOwner = new Map();
+  let memberSchoolByUser = new Map();
+  let tpByUser = new Map();
+
+  if (visitorIds.length > 0) {
+    const [users, ownedSchools, memberships, teacherProfiles] = await Promise.all([
+      User.find({ _id: { $in: visitorIds } }).select('fullName role').lean(),
+      School.find({ ownerUserId: { $in: visitorIds }, isDeleted: false }).select('ownerUserId name principalName').lean(),
+      SchoolMember.find({ userId: { $in: visitorIds }, status: 'active' }).populate('schoolId', 'name principalName').lean(),
+      TeacherProfile.find({ userId: { $in: visitorIds } }).select('userId fullName').lean(),
+    ]);
+    userById = new Map(users.map((u) => [String(u._id), u]));
+    schoolByOwner = new Map(ownedSchools.map((s) => [String(s.ownerUserId), s]));
+    memberSchoolByUser = new Map(
+      memberships.filter((m) => m.schoolId).map((m) => [String(m.userId), m.schoolId])
+    );
+    tpByUser = new Map(teacherProfiles.map((tp) => [String(tp.userId), tp]));
+  }
+
+  let needsProfileRepair = rawVisitors.length !== dedupedRaw.length;
+  const userRepairOps = [];
+  const sanitizedVisitors = dedupedRaw.map((v) => {
+    const vid = v?.visitorId ? String(v.visitorId) : '';
+    const u = vid ? userById.get(vid) : null;
+    const role = u?.role || v?.visitorRole || '';
+    const school = vid ? schoolByOwner.get(vid) || memberSchoolByUser.get(vid) : null;
+    const tp = vid ? tpByUser.get(vid) : null;
+    const schoolName = school?.name || v?.schoolName || '';
+
+    let visitorName;
+    if (role === ROLES.SCHOOL_ADMIN || role === ROLES.SCHOOL_RECRUITER) {
+      visitorName = pickSafeDisplayName([school?.principalName, u?.fullName, schoolName, v?.visitorName], 'School Recruiter');
+    } else if (role === ROLES.TEACHER) {
+      visitorName = pickSafeDisplayName([tp?.fullName, u?.fullName, v?.visitorName], 'Educator');
+    } else {
+      visitorName = pickSafeDisplayName([u?.fullName, v?.visitorName], 'Visitor');
+    }
+
+    if (
+      isUnsafeDisplayName(v?.visitorName) ||
+      visitorName !== v?.visitorName ||
+      schoolName !== (v?.schoolName || '')
+    ) {
+      needsProfileRepair = true;
+    }
+
+    if (u && isUnsafeDisplayName(u.fullName)) {
+      const cleanAccountName = pickSafeDisplayName([tp?.fullName, school?.principalName, school?.name], '');
+      if (cleanAccountName && cleanAccountName !== 'Visitor') {
+        userRepairOps.push(
+          User.updateOne({ _id: u._id }, { $set: { fullName: cleanAccountName } })
+        );
+      }
+    }
+
+    return {
+      visitorId: v?.visitorId,
+      visitorName,
+      visitorRole: role,
+      schoolName,
+      visitedAt: v?.visitedAt || new Date(),
+    };
+  });
+
+  if (teacherProfile?._id && (needsProfileRepair || userRepairOps.length > 0)) {
+    const repairTasks = [...userRepairOps];
+    if (needsProfileRepair) {
+      repairTasks.push(
+        TeacherProfile.updateOne(
+          { _id: teacherProfile._id },
+          { $set: { recentVisitors: sanitizedVisitors.slice(0, 20) } }
+        )
+      );
+    }
+    Promise.allSettled(repairTasks).catch(() => {});
+  }
+
   return {
     stats: {
       profileViews: teacherProfile?.profileViews || 0,
@@ -113,7 +204,7 @@ async function getTeacherDashboardStats(userId, teacherProfile) {
       savedJobsCount,
       unreadNotifications,
     },
-    recentVisitors: (teacherProfile?.recentVisitors || []).slice(0, 8),
+    recentVisitors: sanitizedVisitors.slice(0, 8),
     recentApplications,
   };
 }

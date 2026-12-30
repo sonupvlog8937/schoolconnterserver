@@ -119,12 +119,18 @@ async function sendMessage({ conversationId, senderUser, text = '', attachments 
   const populated = await Message.findById(msg._id).populate('senderId', 'fullName role');
 
   if (io) {
-    io.to(`conv:${convo._id}`).emit('message:new', populated.toObject());
+    let target = io.to(`conv:${convo._id}`).to(`user:${senderUser._id}`);
+    if (recipientId) {
+      target = target.to(`user:${recipientId}`);
+    }
+    target.emit('message:new', populated.toObject());
     if (recipientId) {
       io.to(`user:${recipientId}`).emit('conversation:updated', {
         conversationId: String(convo._id),
+        senderId: String(senderUser._id),
         lastMessageText: convo.lastMessageText,
         lastMessageAt: convo.lastMessageAt,
+        unreadCount: convo.unreadCounts.get(String(recipientId)) || 0,
       });
     }
   }

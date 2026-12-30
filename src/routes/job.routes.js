@@ -1,3 +1,4 @@
+const mongoose = require('mongoose');
 const router = require('express').Router();
 const env = require('../config/env');
 const { Job, JobTemplate, School, Post, SavedJob, Follow, TeacherProfile, JobApplication, User, Report } = require('../models');
@@ -13,6 +14,8 @@ const { createNotification } = require('../services/notification.service');
 const { cacheResponse } = require('../middlewares/cache.middleware');
 const cache = require('../utils/cache');
 const { generateUniqueSlug } = require('../utils/slugify');
+const { toGeoPoint } = require('../utils/geo');
+const { findCityCoords } = require('../constants/indiaMasterData');
 const { asyncHandler, sendSuccess } = require('../utils/apiResponse');
 const AppError = require('../utils/AppError');
 
@@ -510,6 +513,14 @@ router.post(
     const scam = evaluateJobScamRisk(data);
     const heldForReview = scam.riskScore >= 70;
 
+    const fallbackCoords = findCityCoords(school.state, school.city);
+    const jobLocation =
+      Array.isArray(school.location?.coordinates) && school.location.coordinates.length === 2
+        ? school.location
+        : fallbackCoords
+          ? toGeoPoint(fallbackCoords[0], fallbackCoords[1])
+          : undefined;
+
     const slug = await generateUniqueSlug(Job, `${school.name}-${data.title}`);
     const job = await Job.create({
       ...data,
@@ -522,7 +533,7 @@ router.post(
       district: school.district,
       city: school.city,
       addressLabel: `${school.city}, ${school.state}`,
-      location: school.location,
+      location: jobLocation,
       deadline: new Date(data.deadline),
       status: heldForReview ? 'paused' : 'open',
       scamRiskScore: scam.riskScore,
@@ -565,7 +576,7 @@ router.post(
         state: school.state,
         district: school.district,
         city: school.city,
-        location: school.location,
+        location: jobLocation,
         isAuthorVerified: school.isVerified,
       });
     }
@@ -778,10 +789,19 @@ router.get(
   '/slug/:slug',
   optionalAuth,
   asyncHandler(async (req, res) => {
-    const job = await Job.findOne({ slug: req.params.slug.toLowerCase(), isDeleted: false }).populate(
+    const rawSlug = String(req.params.slug || '').trim();
+    const populateSelect =
+      'name slug logo coverImage board schoolCategory isVerified followersCount city state address website totalTeachers activeVacanciesCount';
+    let job = await Job.findOne({ slug: rawSlug.toLowerCase(), isDeleted: false }).populate(
       'schoolId',
-      'name slug logo coverImage board schoolCategory isVerified followersCount city state address website totalTeachers activeVacanciesCount'
+      populateSelect
     );
+    if (!job && mongoose.isValidObjectId(rawSlug)) {
+      job = await Job.findOne({ _id: rawSlug, isDeleted: false }).populate(
+        'schoolId',
+        populateSelect
+      );
+    }
     if (!job) throw new AppError('Vacancy not found', 404, 'NOT_FOUND');
 
     job.viewsCount += 1;

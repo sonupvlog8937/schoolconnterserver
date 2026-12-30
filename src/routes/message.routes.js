@@ -44,6 +44,20 @@ router.get(
   })
 );
 
+router.get(
+  '/unread-count',
+  authenticate,
+  asyncHandler(async (req, res) => {
+    const convos = await Conversation.find({ participants: req.user._id }).select('unreadCounts');
+    const uid = String(req.user._id);
+    let unreadMessagesCount = 0;
+    for (const c of convos) {
+      unreadMessagesCount += c.unreadCounts?.get?.(uid) || 0;
+    }
+    return sendSuccess(res, { data: { unreadMessagesCount } });
+  })
+);
+
 router.post(
   '/conversations',
   authenticate,
@@ -58,6 +72,12 @@ router.post(
       jobId,
       applicationId,
     });
+    const io = req.app.get('io');
+    if (io) {
+      io.to(`user:${recipientUserId}`).emit('conversation:created', {
+        conversationId: String(convo._id),
+      });
+    }
     return sendSuccess(res, { status: 201, data: convo });
   })
 );
@@ -104,6 +124,17 @@ router.patch(
     }
 
     await convo.save();
+    const io = req.app.get('io');
+    if (io) {
+      const payload = {
+        conversationId: String(convo._id),
+        status: convo.status,
+        blockedBy: convo.blockedBy ? String(convo.blockedBy) : null,
+      };
+      for (const p of convo.participants) {
+        io.to(`user:${p}`).emit('conversation:status', payload);
+      }
+    }
     return sendSuccess(res, { message: `Conversation ${convo.status}`, data: convo });
   })
 );
@@ -135,12 +166,26 @@ router.get(
     const messages = messagesDesc.reverse();
 
     // Mark messages as read
-    await Message.updateMany(
+    const readRes = await Message.updateMany(
       { conversationId: convo._id, senderId: { $ne: req.user._id }, readBy: { $ne: req.user._id } },
       { $addToSet: { readBy: req.user._id } }
     );
     convo.unreadCounts.set(String(req.user._id), 0);
     await convo.save();
+
+    if ((readRes?.modifiedCount || 0) > 0) {
+      const io = req.app.get('io');
+      if (io) {
+        const otherId = convo.participants.find((p) => String(p) !== String(req.user._id));
+        let target = io.to(`conv:${convo._id}`);
+        if (otherId) target = target.to(`user:${otherId}`);
+        target.emit('message:read:ack', {
+          conversationId: String(convo._id),
+          readerId: String(req.user._id),
+          readAt: new Date().toISOString(),
+        });
+      }
+    }
 
     return sendSuccess(res, { data: messages });
   })

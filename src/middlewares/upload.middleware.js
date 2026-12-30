@@ -2,7 +2,7 @@ const multer = require('multer');
 const path = require('path');
 const AppError = require('../utils/AppError');
 
-const ALLOWED_IMAGE_TYPES = ['image/jpeg', 'image/jpg', 'image/png', 'image/webp'];
+const ALLOWED_IMAGE_TYPES = ['image/jpeg', 'image/jpg', 'image/png', 'image/webp', 'image/avif', 'image/gif'];
 const ALLOWED_DOC_TYPES = [
   'application/pdf',
   'application/msword',
@@ -44,6 +44,13 @@ function validateMagicBytes(buffer, mimeType, originalName = '') {
     buffer.length >= 12 &&
     buffer.slice(0, 4).toString('ascii') === 'RIFF' &&
     buffer.slice(8, 12).toString('ascii') === 'WEBP';
+  const isAvif =
+    buffer.length >= 12 &&
+    buffer.slice(4, 8).toString('ascii') === 'ftyp' &&
+    /(avif|avis|mif1)/.test(buffer.slice(8, Math.min(buffer.length, 32)).toString('ascii'));
+  const isGif =
+    buffer.length >= 6 &&
+    (buffer.slice(0, 6).toString('ascii') === 'GIF87a' || buffer.slice(0, 6).toString('ascii') === 'GIF89a');
   const isPdf = buffer.slice(0, 5).toString('ascii') === '%PDF-';
   const isOleDoc = b0 === 0xd0 && b1 === 0xcf && b2 === 0x11 && b3 === 0xe0; // legacy .doc / .xls
   const isZip =
@@ -56,6 +63,8 @@ function validateMagicBytes(buffer, mimeType, originalName = '') {
   if (mimeType === 'image/jpeg' || mimeType === 'image/jpg') return isJpeg;
   if (mimeType === 'image/png') return isPng;
   if (mimeType === 'image/webp') return isWebp;
+  if (mimeType === 'image/avif') return isAvif;
+  if (mimeType === 'image/gif') return isGif;
   if (mimeType === 'application/pdf') return isPdf;
   if (mimeType === 'application/msword') return isOleDoc;
   if (

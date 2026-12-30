@@ -247,7 +247,7 @@ router.post(
       userId: recipientId,
       type: 'new_connection_request',
       title: `${req.user.fullName} sent a connection request`,
-      message: message || 'Connect on SchoolConnect India',
+      message: message || 'Connect on TeacherBazaar',
       link: '/teacher/dashboard/connections',
       actorUserId: req.user._id,
     });
@@ -275,7 +275,7 @@ router.patch(
         userId: conn.requesterId,
         type: 'connection_accepted',
         title: `${req.user.fullName} accepted your connection request`,
-        message: 'You are now connected on SchoolConnect India.',
+        message: 'You are now connected on TeacherBazaar.',
         link: '/teacher/dashboard/connections',
         actorUserId: req.user._id,
       });

@@ -67,6 +67,7 @@ const userSchema = new mongoose.Schema(
       whatsappOptIn: { type: Boolean, default: false },
       whatsappNumber: { type: String, default: '', trim: true },
       whatsappOptedInAt: { type: Date },
+      lastSeenAt: { type: Date, default: null },
     },
     pushSubscriptions: {
       type: [
