@@ -107,7 +107,11 @@ function getTokenSynonyms(tok = '') {
       }
     }
   }
-  return Array.from(out).filter((t) => t.length >= 2).slice(0, 8);
+  const res = Array.from(out).filter((t) => t.length >= 2).slice(0, 8);
+  if (res.length === 0 && tok.length >= 1) {
+    return [tok];
+  }
+  return res;
 }
 
 /**
@@ -119,18 +123,24 @@ function buildMultiTokenAndFilter(query = '', fieldNames = []) {
   const tokens = tokenize(query);
   if (tokens.length === 0 || fieldNames.length === 0) return null;
 
-  const clauses = tokens.map((tok) => {
-    const terms = getTokenSynonyms(tok);
-    const orConds = [];
-    for (const term of terms) {
-      const rx = new RegExp(escapeRegex(term), 'i');
-      for (const field of fieldNames) {
-        orConds.push({ [field]: rx });
+  const clauses = tokens
+    .map((tok) => {
+      const terms = getTokenSynonyms(tok);
+      const orConds = [];
+      for (const term of terms) {
+        const rx =
+          term.length === 1
+            ? new RegExp(`(^|\\s)${escapeRegex(term)}`, 'i')
+            : new RegExp(escapeRegex(term), 'i');
+        for (const field of fieldNames) {
+          orConds.push({ [field]: rx });
+        }
       }
-    }
-    return { $or: orConds };
-  });
+      return orConds.length > 0 ? { $or: orConds } : null;
+    })
+    .filter(Boolean);
 
+  if (clauses.length === 0) return null;
   return clauses.length === 1 ? clauses[0] : { $and: clauses };
 }
 

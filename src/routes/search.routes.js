@@ -380,20 +380,40 @@ router.get(
     const q = String(req.query.q || '').trim();
     if (q.length < 1) return sendSuccess(res, { data: [] });
 
-    const schoolClause = buildMultiTokenAndFilter(q, ['name', 'city', 'district', 'address', 'board']);
-    const jobClause = buildMultiTokenAndFilter(q, ['title', 'subject', 'position', 'city', 'district', 'board']);
-    const teacherClause = buildMultiTokenAndFilter(q, ['fullName', 'subjects', 'city', 'district', 'currentLocationText', 'preferredJobLocations', 'skills']);
+    const scopeRaw = String(req.query.scope || 'all').toLowerCase();
+    const scope = ['all', 'jobs', 'schools', 'teachers'].includes(scopeRaw) ? scopeRaw : 'all';
+    const wantSchools = scope === 'all' || scope === 'schools';
+    const wantJobs = scope === 'all' || scope === 'jobs';
+    const wantTeachers = scope === 'all' || scope === 'teachers';
+    const scopePath =
+      scope === 'jobs'
+        ? '/jobs'
+        : scope === 'schools'
+          ? '/schools'
+          : scope === 'teachers'
+            ? '/teachers'
+            : '/search';
+
+    const schoolClause = wantSchools ? buildMultiTokenAndFilter(q, ['name', 'city', 'district', 'address', 'board']) : null;
+    const jobClause = wantJobs ? buildMultiTokenAndFilter(q, ['title', 'subject', 'position', 'city', 'district', 'board']) : null;
+    const teacherClause = wantTeachers ? buildMultiTokenAndFilter(q, ['fullName', 'subjects', 'city', 'district', 'currentLocationText', 'preferredJobLocations', 'skills']) : null;
 
     let [schools, jobs, teachers] = await Promise.all([
-      School.find({ isDeleted: false, isSuspended: false, ...(schoolClause || {}) })
-        .select('name slug city district state board address isVerified')
-        .limit(12),
-      Job.find({ isDeleted: false, status: 'open', deadline: { $gte: new Date() }, ...(jobClause || {}) })
-        .select('title slug subject position board city district state addressLabel')
-        .limit(12),
-      TeacherProfile.find({ 'visibilitySettings.publicProfile': { $ne: false }, ...(teacherClause || {}) })
-        .select('fullName slug subjects city district state currentLocationText preferredJobLocations headline skills')
-        .limit(12),
+      wantSchools && schoolClause
+        ? School.find({ isDeleted: false, isSuspended: false, ...schoolClause })
+            .select('name slug city district state board address isVerified')
+            .limit(12)
+        : [],
+      wantJobs && jobClause
+        ? Job.find({ isDeleted: false, status: 'open', deadline: { $gte: new Date() }, ...jobClause })
+            .select('title slug subject position board city district state addressLabel')
+            .limit(12)
+        : [],
+      wantTeachers && teacherClause
+        ? TeacherProfile.find({ 'visibilitySettings.publicProfile': { $ne: false }, ...teacherClause })
+            .select('fullName slug subjects city district state currentLocationText preferredJobLocations headline skills')
+            .limit(12)
+        : [],
     ]);
 
     schools = rankDocsBySynergy(schools, q, getSchoolFields, 4);
@@ -406,21 +426,34 @@ router.get(
       ...teachers.map((t) => ({ type: 'teacher', label: t.fullName, sublabel: `${t.city}, ${t.state}`, href: `/teacher/${t.slug}` })),
     ];
 
-    if (suggestions.length < 3) {
+    // Keep 1-char typing ultra-fast; run fuzzy fallback pool starting at 2 chars
+    if (q.length >= 2 && suggestions.length < 3) {
       const seen = new Set(suggestions.map((s) => `${s.type}:${s.href}`));
       const [sPool, jPool, tPool] = await Promise.all([
-        School.find({ isDeleted: false, isSuspended: false }).select('name slug city district state board address').limit(80),
-        Job.find({ isDeleted: false, status: 'open', deadline: { $gte: new Date() } })
-          .select('title slug subject position board city district state addressLabel requiredSkills')
-          .limit(80),
-        TeacherProfile.find({ 'visibilitySettings.publicProfile': { $ne: false } })
-          .select('fullName slug subjects city district state currentLocationText preferredJobLocations headline skills')
-          .limit(80),
+        wantSchools
+          ? School.find({ isDeleted: false, isSuspended: false }).select('name slug city district state board address').limit(80)
+          : [],
+        wantJobs
+          ? Job.find({ isDeleted: false, status: 'open', deadline: { $gte: new Date() } })
+              .select('title slug subject position board city district state addressLabel requiredSkills')
+              .limit(80)
+          : [],
+        wantTeachers
+          ? TeacherProfile.find({ 'visibilitySettings.publicProfile': { $ne: false } })
+              .select('fullName slug subjects city district state currentLocationText preferredJobLocations headline skills')
+              .limit(80)
+          : [],
       ]);
 
-      const rj = rankFuzzyDocuments({ docs: jPool, query: q, getWeightedFields: getJobFields, minScore: 38, fallbackLimit: 2 });
-      const rs = rankFuzzyDocuments({ docs: sPool, query: q, getWeightedFields: getSchoolFields, minScore: 38, fallbackLimit: 2 });
-      const rt = rankFuzzyDocuments({ docs: tPool, query: q, getWeightedFields: getTeacherFields, minScore: 38, fallbackLimit: 2 });
+      const rj = wantJobs
+        ? rankFuzzyDocuments({ docs: jPool, query: q, getWeightedFields: getJobFields, minScore: 38, fallbackLimit: 2 })
+        : { items: [], didYouMean: '' };
+      const rs = wantSchools
+        ? rankFuzzyDocuments({ docs: sPool, query: q, getWeightedFields: getSchoolFields, minScore: 38, fallbackLimit: 2 })
+        : { items: [], didYouMean: '' };
+      const rt = wantTeachers
+        ? rankFuzzyDocuments({ docs: tPool, query: q, getWeightedFields: getTeacherFields, minScore: 38, fallbackLimit: 2 })
+        : { items: [], didYouMean: '' };
 
       const didYouMean = rj.didYouMean || rs.didYouMean || rt.didYouMean || '';
       if (didYouMean && normalizeText(didYouMean) !== normalizeText(q)) {
@@ -428,7 +461,7 @@ router.get(
           type: 'did_you_mean',
           label: didYouMean,
           sublabel: 'Related search suggestion',
-          href: `/search?q=${encodeURIComponent(didYouMean)}`,
+          href: `${scopePath}?q=${encodeURIComponent(didYouMean)}`,
           isRelated: true,
         });
       }
@@ -466,7 +499,7 @@ router.get(
         type: 'related_query',
         label: rq.label,
         sublabel: 'Related search',
-        href: `/search?q=${encodeURIComponent(rq.query)}`,
+        href: `${scopePath}?q=${encodeURIComponent(rq.query)}`,
       });
     }
 
@@ -478,37 +511,95 @@ router.get(
   '/recent',
   authenticate,
   asyncHandler(async (req, res) => {
-    const items = await SearchHistory.find({ userId: req.user._id })
+    const raw = await SearchHistory.find({ userId: req.user._id })
       .sort({ createdAt: -1 })
-      .limit(8)
-      .select('query category createdAt');
+      .limit(25)
+      .select('query normalizedQuery category createdAt');
+
+    const seen = new Set();
+    const items = [];
+    for (const item of raw) {
+      const key = (item.normalizedQuery || normalizeText(item.query) || String(item.query || '').toLowerCase()).trim();
+      if (!key || seen.has(key)) continue;
+      seen.add(key);
+      items.push({ _id: item._id, query: item.query, category: item.category, createdAt: item.createdAt });
+      if (items.length >= 8) break;
+    }
     return sendSuccess(res, { data: items });
+  })
+);
+
+router.delete(
+  '/recent',
+  authenticate,
+  asyncHandler(async (req, res) => {
+    const q = String(req.query.q || '').trim();
+    if (q) {
+      const norm = normalizeText(q) || q.toLowerCase();
+      await SearchHistory.deleteMany({ userId: req.user._id, normalizedQuery: norm });
+    } else {
+      await SearchHistory.deleteMany({ userId: req.user._id });
+    }
+    return sendSuccess(res, { message: 'Recent search cleared' });
   })
 );
 
 router.get(
   '/trending',
   asyncHandler(async (req, res) => {
+    const seen = new Set();
+    const results = [];
+    const pushUnique = (label) => {
+      const clean = String(label || '').trim();
+      const key = clean.toLowerCase();
+      if (!clean || clean.length < 2 || seen.has(key) || results.length >= 8) return;
+      seen.add(key);
+      results.push(clean);
+    };
+
     const agg = await SearchHistory.aggregate([
       { $match: { resultsCount: { $gt: 0 } } },
       { $group: { _id: '$normalizedQuery', query: { $first: '$query' }, count: { $sum: 1 } } },
       { $sort: { count: -1 } },
       { $limit: 8 },
     ]);
-    if (agg.length > 0) {
-      return sendSuccess(res, { data: agg.map((a) => a.query) });
+    agg.forEach((a) => pushUnique(a.query));
+
+    if (results.length < 6) {
+      const liveJobs = await Job.aggregate([
+        { $match: { isDeleted: false, status: 'open', deadline: { $gte: new Date() } } },
+        { $group: { _id: { subject: '$subject', city: '$city' }, count: { $sum: 1 } } },
+        { $sort: { count: -1 } },
+        { $limit: 8 },
+      ]);
+      liveJobs.forEach((j) => {
+        pushUnique([j._id?.subject, j._id?.city].filter(Boolean).join(' '));
+        if (results.length < 6 && j._id?.subject) pushUnique(j._id.subject);
+      });
     }
-    const liveJobs = await Job.aggregate([
-      { $match: { isDeleted: false, status: 'open', deadline: { $gte: new Date() } } },
-      { $group: { _id: { subject: '$subject', city: '$city' }, count: { $sum: 1 } } },
-      { $sort: { count: -1 } },
-      { $limit: 6 },
-    ]);
-    return sendSuccess(res, {
-      data: liveJobs
-        .map((j) => [j._id.subject, j._id.city].filter(Boolean).join(' '))
-        .filter(Boolean),
-    });
+
+    if (results.length < 6) {
+      const liveSchools = await School.aggregate([
+        { $match: { isDeleted: false, isSuspended: false } },
+        { $group: { _id: { board: '$board', city: '$city' }, count: { $sum: 1 } } },
+        { $sort: { count: -1 } },
+        { $limit: 6 },
+      ]);
+      liveSchools.forEach((s) => pushUnique([s._id?.board, s._id?.city].filter(Boolean).join(' ')));
+    }
+
+    if (results.length < 6) {
+      const liveTeachers = await TeacherProfile.find({ 'visibilitySettings.publicProfile': { $ne: false } })
+        .select('subjects city')
+        .sort({ profileCompletion: -1 })
+        .limit(8);
+      liveTeachers.forEach((t) => {
+        if (t.subjects?.[0]) pushUnique(t.subjects[0]);
+        if (t.city) pushUnique(t.city);
+      });
+    }
+
+    return sendSuccess(res, { data: results.slice(0, 8) });
   })
 );
 
